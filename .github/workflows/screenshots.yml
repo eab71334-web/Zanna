@@ -12,13 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Godot and a virtual screen
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri >/dev/null
           curl -sfL https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o /tmp/g.zip
           unzip -q /tmp/g.zip -d /tmp/godot
-          gh release download assets-v1 -p '*.glb' -O assets/fly.glb || echo "no fly model"
       - name: Render
         shell: bash
         run: |

@@ -29,6 +29,7 @@ var hud: Label
 var touch: Control
 var breakables: Array[Node3D] = []
 var eye: ColorRect
+var hint: Label
 var menu_camera: Camera3D
 
 
@@ -100,7 +101,10 @@ func _add_food(pos: Vector3, title: String) -> void:
 	label.pixel_size = 0.003
 	label.outline_size = 10
 	node.add_child(label)
-	foods.append({"node": node, "left": 40.0})
+	# where a fly stands on it: height above the node and how wide it is
+	var stand: Array = {"PIZZA": [0.03, 0.35], "CAKE": [0.3, 0.34], "JUICE": [-0.11, 0.5],
+		"JAM": [0.28, 0.28], "TRASH": [-0.02, 0.3]}[title]
+	foods.append({"node": node, "left": 40.0, "top": stand[0], "radius": stand[1]})
 
 
 func _food_material(c: Color, rough: float) -> StandardMaterial3D:
@@ -158,6 +162,17 @@ func _build_ui() -> void:
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	layer.add_child(hud)
 
+	hint = Label.new()
+	hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hint.position.y = 90
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 34)
+	hint.add_theme_constant_override("outline_size", 8)
+	hint.add_theme_color_override("font_color", Color(0.8, 1.0, 0.6))
+	hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	layer.add_child(hint)
+
 	menu = CenterContainer.new()
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
@@ -182,6 +197,11 @@ func _build_ui() -> void:
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(status)
+	var credit := Label.new()
+	credit.text = "Fly model: Lukas Hahn Graphics (CC BY 4.0), modified"
+	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credit.add_theme_font_size_override("font_size", 18)
+	box.add_child(credit)
 
 
 func _button(parent: Node, text: String, action: Callable) -> void:
@@ -260,6 +280,7 @@ func _back_to_menu(message: String) -> void:
 	touch.reset()
 	touch.visible = false
 	eye.visible = false
+	hint.text = ""
 	menu.visible = true
 	menu_camera.current = true
 	status.text = message
@@ -298,20 +319,21 @@ func _physics_process(delta: float) -> void:
 	var me := multiplayer.get_unique_id()
 	if flies.has(me):
 		var fly = flies[me]
-		var keys := Vector2(
-			float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-		var key_lift := float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_SHIFT))
-		fly.move_input = (touch.move + keys).limit_length(1.0)
-		fly.lift_input = clampf(touch.lift() + key_lift, -1.0, 1.0)
-		fly.look(touch.look_delta)
+		var keys := float(Input.is_physical_key_pressed(KEY_W))
+		var turn := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+		fly.throttle = clampf(touch.throttle + keys, 0.0, 1.0)
+		if touch.jump_pressed or Input.is_physical_key_pressed(KEY_SPACE):
+			fly.jump = true
+			touch.jump_pressed = false
+		fly.look(touch.look_delta + Vector2(turn * 7.0, 0))
 		touch.look_delta = Vector2.ZERO
+		touch.landed = fly.walking
 		if touch.view_pressed or Input.is_action_just_pressed("ui_focus_next"):
 			touch.view_pressed = false
 			fly.set_first_person(not fly.first_person)
 			eye.visible = fly.first_person
 		if multiplayer.get_peers().size() > 0:
-			_receive_fly.rpc(fly.position, fly.yaw)
+			_receive_fly.rpc(fly.position, fly.yaw, fly.walking)
 	if multiplayer.is_server():
 		_run_rules(delta)
 
@@ -320,14 +342,12 @@ func _run_rules(delta: float) -> void:
 	time_left -= delta
 	var active := flies.values().filter(func(f): return f.stun <= 0.0)
 	man.think(delta, active)
-	for f in foods:
-		if f.left <= 0.0:
-			continue
-		for fly in active:
-			if fly.global_position.distance_to(f.node.global_position) < 0.6:
-				var bite := minf(delta * 8.0, f.left)
-				f.left -= bite
-				score_float += bite
+	for fly in active:
+		var f = _food_at(fly)
+		if f != null and fly.feeding == "suck":
+			var bite := minf(delta * 10.0, f.left)
+			f.left -= bite
+			score_float += bite
 	score = int(score_float)
 	var left: Array = foods.map(func(f): return f.left)
 	var broken: Array = breakables.map(func(b): return not b.visible)
@@ -358,7 +378,7 @@ func _on_swat(point: Vector3) -> void:
 func _process(delta: float) -> void:
 	if not playing:
 		return
-	_update_senses()
+	_update_senses(delta)
 	for f in foods:
 		f.node.scale = Vector3.ONE * maxf(f.left / 40.0, 0.001)
 		f.node.visible = f.left > 0.0
@@ -367,16 +387,29 @@ func _process(delta: float) -> void:
 		hud.text += "\nYour IP: " + _local_ip()
 
 
-# Eating animation, and a red rim when the swatter is aimed at you.
-func _update_senses() -> void:
+# The food within reach of a fly's mouth, or null.
+func _food_at(fly):
+	for f in foods:
+		if f.left <= 0.0:
+			continue
+		var offset: Vector3 = fly.global_position - f.node.global_position
+		var height: float = fly.global_position.y - (f.node.global_position.y + f.top)
+		if Vector2(offset.x, offset.z).length() < f.radius + 0.15 and height > -0.15 and height < 0.45:
+			return f
+	return null
+
+
+# Feeding for every fly, and a red rim when the swatter is aimed at you.
+func _update_senses(delta: float) -> void:
+	for other in flies.values():
+		var food = _food_at(other)
+		other.food_top = food.node.global_position.y + food.top if food != null else -INF
+		other.feed(delta, food != null)
 	var me := multiplayer.get_unique_id()
 	if not flies.has(me):
 		return
 	var fly = flies[me]
-	fly.eating = false
-	for f in foods:
-		if f.left > 0.0 and fly.global_position.distance_to(f.node.global_position) < 0.6:
-			fly.eating = true
+	hint.text = {"spit": "SPITTING SALIVA...", "suck": "SLURP! SUCKING UP FOOD", "": ""}[fly.feeding]
 	var danger := 0.0
 	if man.warning.visible and fly.global_position.distance_to(man.warning.global_position) < man.RADIUS * 1.8:
 		danger = 1.0
@@ -388,13 +421,14 @@ func _update_senses() -> void:
 # ---------- network ----------
 
 @rpc("any_peer", "unreliable_ordered")
-func _receive_fly(pos: Vector3, yaw: float) -> void:
+func _receive_fly(pos: Vector3, yaw: float, walking: bool) -> void:
 	if not playing:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	_spawn(id)
 	flies[id].target_pos = pos
 	flies[id].target_yaw = yaw
+	flies[id].walking = walking
 	if multiplayer.is_server():
 		flies[id].position = pos
 
@@ -437,18 +471,36 @@ func _finish(message: String) -> void:
 
 func _smoke_test() -> void:
 	_start_solo()
-	for i in 30:
-		await get_tree().physics_frame
+	man.timer = 1000.0
 	var fly = flies[1]
-	fly.global_position = foods[0].node.global_position
-	for i in 30:
-		await get_tree().physics_frame
+	# released above the table: it should settle down and walk
+	fly.global_position = Vector3(0.3, 2.3, -0.6)
+	await _frames(120)
+	var landed: bool = fly.walking
+	var from: Vector3 = fly.global_position
+	touch.throttle = 1.0
+	await _frames(20)
+	var walked: float = fly.global_position.distance_to(from)
+	touch.throttle = 0.0
+	touch.jump_pressed = true
+	await _frames(15)
+	var jumped: bool = not fly.walking
+	# on the pizza: spit, then suck
+	fly.walking = false
+	fly.global_position = foods[0].node.global_position + Vector3(0, 0.25, 0.1)
+	await _frames(200)
 	var ate := score > 0
 	fly.global_position = Vector3(0, 3, 2)
-	for i in 600:
+	fly.walking = false
+	man.timer = 0.0
+	await _frames(600)
+	print("SMOKE ate=%s landed=%s walked=%.2f jumped=%s score=%d anger=%.2f" % [ate, landed, walked, jumped, score, man.anger])
+	get_tree().quit(0 if ate and landed and walked > 0.15 and jumped and man.anger > 0.0 else 1)
+
+
+func _frames(count: int) -> void:
+	for i in count:
 		await get_tree().physics_frame
-	print("SMOKE ate=%s score=%d anger=%.2f" % [ate, score, man.anger])
-	get_tree().quit(0 if ate and man.anger > 0.0 else 1)
 
 
 # ---------- CI screenshots ----------
@@ -459,30 +511,36 @@ func _take_shots() -> void:
 	var fly = flies[1]
 	man.timer = 1000.0
 	await _pose(fly, Vector3(-0.4, 2.9, 3.6), 0.1, -0.25)
-	await _snap("1_start")
-	await _pose(fly, Vector3(-1.25, 2.28, 0.25), 0.0, -0.55)
-	await _snap("2_eating")
-	man.position = Vector3(3.8, 0, 1.2)
-	await _pose(fly, Vector3(3.7, 3.4, 3.8), 0.0, -0.05)
-	man.timer = 0.0
-	for i in 45:
-		await get_tree().physics_frame
-	set_physics_process(false)
-	await _snap("3_swat_coming")
-	man.show_state("walk", Vector3.ZERO, 0.6)
+	await _snap("1_flying")
+	await _pose(fly, foods[0].node.global_position + Vector3(0, 0.2, 0.2), 0.0, -0.55)
+	await _frames(10)
+	await _snap("2_spitting")
+	await _frames(60)
+	await _snap("3_sucking")
 	fly.set_first_person(false)
 	eye.visible = false
-	await _snap("4_third_person")
+	fly.pitch = -0.45
+	await _frames(30)
+	await _snap("4_feeding_third_person")
+	set_physics_process(false)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.near = 0.02
+	cam.fov = 45
+	cam.position = fly.global_position + Vector3(0.75, 0.18, -0.15)
+	cam.look_at(fly.global_position)
+	cam.current = true
+	await _snap("5_feeding_side")
 	get_tree().quit()
 
 
 func _pose(fly, pos: Vector3, yaw: float, pitch: float) -> void:
 	fly.global_position = pos
 	fly.velocity = Vector3.ZERO
+	fly.walking = false
 	fly.yaw = yaw
 	fly.pitch = pitch
-	for i in 20:
-		await get_tree().physics_frame
+	await _frames(40)
 
 
 func _snap(name_: String) -> void:

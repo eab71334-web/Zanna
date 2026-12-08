@@ -12,13 +12,6 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
-      - name: Get the fly model from Releases (optional)
-        env:
-          URL: https://api.github.com/repos/${{ github.repository }}/releases/tags/assets-v1
-          TOKEN: ${{ github.token }}
-        run: |
-          asset=$(curl -s -H "Authorization: Bearer $TOKEN" "$URL" | grep -oE '"browser_download_url": *"[^"]+\.glb"' | head -1 | cut -d'"' -f4 || true)
-          if [ -n "$asset" ]; then mkdir -p assets && curl -sfL "$asset" -o assets/fly.glb && echo "Using $asset"; else echo "No model yet, using the simple fly"; fi
       - name: Set up Godot
         run: |
           mkdir -p ~/.local/share/godot/export_templates ~/.config/godot build
@@ -28,7 +21,7 @@ jobs:
         shell: bash
         run: |
           godot --headless --import 2>&1 | tee import.log
-          timeout 120 godot --headless --fixed-fps 60 -- --smoke 2>&1 | tee smoke.log
+          timeout 240 godot --headless --fixed-fps 60 -- --smoke 2>&1 | tee smoke.log
           ! grep -E "SCRIPT ERROR|Parse Error" import.log smoke.log
           grep "SMOKE ate=true" smoke.log
       - name: Build APK
