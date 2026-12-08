@@ -47,6 +47,7 @@ func _ready() -> void:
 	swatter = Node3D.new()
 	swatter.top_level = true
 	add_child(swatter)
+	swatter.scale = Vector3.ONE * 0.75
 	var plastic := _material(Color(0.98, 0.75, 0.05))
 	for i in 7:
 		_box(swatter, Vector3(-0.54 + i * 0.18, 0, 0), Vector3(0.035, 0.04, 1.1), plastic)
@@ -66,7 +67,7 @@ func _ready() -> void:
 	sphere.radius = RADIUS
 	sphere.height = RADIUS * 2.0
 	warning.mesh = sphere
-	var mat := _material(Color(1, 0.1, 0.05, 0.22))
+	var mat := _material(Color(1, 0.1, 0.05, 0.13))
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	warning.material_override = mat
@@ -83,7 +84,7 @@ func _ready() -> void:
 	add_child(_mood)
 	swatter.global_position = rest_point()
 	_last_pos = position
-	_play("z_idle")
+	_play("z_calm")
 
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -110,7 +111,7 @@ func hand_point() -> Vector3:
 
 
 func rest_point() -> Vector3:
-	return hand_point() + Vector3(0, 0.9, 0) - global_transform.basis.z * 0.4
+	return hand_point() + Vector3(0, 0.45, 0) - global_transform.basis.z * 0.5
 
 
 func _play(clip: String, speed := 1.0, restart := false) -> void:
@@ -131,7 +132,7 @@ func _process(delta: float) -> void:
 		elif _speed > 0.25:
 			_play("z_walk", 1.2)
 		else:
-			_play("z_idle")
+			_play("z_calm")
 	# the swatter handle always reaches back to his hand
 	var from := hand_point()
 	var to := swatter.global_position

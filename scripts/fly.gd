@@ -84,6 +84,21 @@ func _load_model() -> bool:
 		var s := 0.36 / maxf(box.get_longest_axis_size(), 0.001)
 		model.scale = Vector3.ONE * s
 		model.position = -box.get_center() * s
+	# the downloaded model is very dark: lift it and tint it with the player's colour
+	for mesh in model.find_children("*", "MeshInstance3D", true, false):
+		var instance := mesh as MeshInstance3D
+		for i in instance.mesh.get_surface_count():
+			var source := instance.get_active_material(i) as BaseMaterial3D
+			if source == null:
+				continue
+			var lifted := source.duplicate() as BaseMaterial3D
+			lifted.metallic = 0.0
+			lifted.rim_enabled = true
+			lifted.rim = 0.8
+			lifted.emission_enabled = true
+			lifted.emission = color * 0.12
+			lifted.albedo_color = Color(1.8, 1.8, 1.8, source.albedo_color.a)
+			instance.set_surface_override_material(i, lifted)
 	for player in model.find_children("*", "AnimationPlayer", true, false):
 		var list: PackedStringArray = (player as AnimationPlayer).get_animation_list()
 		if list.size() > 0:

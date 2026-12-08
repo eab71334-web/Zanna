@@ -29,6 +29,7 @@ var hud: Label
 var touch: Control
 var breakables: Array[Node3D] = []
 var eye: ColorRect
+var menu_camera: Camera3D
 
 
 func _ready() -> void:
@@ -57,6 +58,12 @@ func _build_world() -> void:
 	man.position = MAN_START
 	add_child(man)
 	man.swat_hit.connect(_on_swat)
+	menu_camera = Camera3D.new()
+	add_child(menu_camera)
+	menu_camera.position = Vector3(-3.8, 3.9, 4.6)
+	menu_camera.look_at(Vector3(1.2, 2.2, -2.0))
+	menu_camera.fov = 72
+	menu_camera.current = true
 
 
 # Each food is a small model; it shrinks as the flies eat it.
@@ -254,6 +261,7 @@ func _back_to_menu(message: String) -> void:
 	touch.visible = false
 	eye.visible = false
 	menu.visible = true
+	menu_camera.current = true
 	status.text = message
 	hud.text = ""
 
@@ -455,14 +463,26 @@ func _take_shots() -> void:
 		man.think(1.0 / 60.0, [fly])
 		await get_tree().process_frame
 	await _snap("6_swat")
+	man.state = "walk"
+	man.show_state("walk", Vector3.ZERO, 0.5)
+	man.swatter.visible = false
 	var cam := Camera3D.new()
 	add_child(cam)
-	cam.position = fly.global_position + Vector3(0.45, 0.25, -0.55)
-	cam.look_at(fly.global_position)
-	cam.fov = 45
+	cam.fov = 40
 	cam.near = 0.02
 	cam.current = true
-	await _snap("7_fly_front")
+	fly.global_position = Vector3(-4.5, 3.2, 2.5)
+	fly.visual.rotation = Vector3.ZERO
+	var angles := {"7a_fly_from_front": Vector3(0, 0.15, -0.8), "7b_fly_from_side": Vector3(0.8, 0.15, 0)}
+	for label in angles:
+		cam.position = fly.global_position + angles[label]
+		cam.look_at(fly.global_position)
+		await _snap(label)
+	cam.position = man.position + Vector3(-1.2, 3.2, 3.6).rotated(Vector3.UP, man.rotation.y + PI)
+	cam.look_at(man.position + Vector3(0, 2.4, 0))
+	cam.fov = 55
+	await _snap("7c_man_close")
+	man.swatter.visible = true
 	cam.position = Vector3(-7.2, 5.4, 5.4)
 	cam.look_at(Vector3(1.0, 1.8, -2.5))
 	cam.fov = 75

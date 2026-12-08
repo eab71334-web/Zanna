@@ -47,7 +47,7 @@ func tex(name_: String, tiles_per_unit: float, rough := 0.6) -> StandardMaterial
 # A box with chamfered edges: edges catch light, which reads far more real than a plain cube.
 func rounded_mesh(size: Vector3, r: float) -> ArrayMesh:
 	var h := size * 0.5
-	r = minf(r, minf(h.x, minf(h.y, h.z)) * 0.9)
+	r = clampf(r, 0.002, minf(h.x, minf(h.y, h.z)) * 0.9)
 	var inner := h - Vector3.ONE * r
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -140,7 +140,7 @@ func _lights() -> void:
 	e.background_color = Color(0.5, 0.7, 0.95)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.85, 0.86, 0.95)
-	e.ambient_light_energy = 0.42
+	e.ambient_light_energy = 0.34
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	add_child(env)
@@ -148,11 +148,11 @@ func _lights() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_color = Color(1.0, 0.93, 0.8)
-	sun.light_energy = 0.75
+	sun.light_energy = 0.55
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 30.0
 	add_child(sun)
-	for spec in [[Vector3(0, 5.6, -0.5), Color(1.0, 0.85, 0.6), 1.1, 9.0], [Vector3(-4, 6.8, -3.5), Color(1.0, 0.95, 0.85), 0.5, 8.0]]:
+	for spec in [[Vector3(0, 5.6, -0.5), Color(1.0, 0.85, 0.6), 0.6, 8.0], [Vector3(-4, 6.8, -3.5), Color(1.0, 0.95, 0.85), 0.25, 8.0]]:
 		var lamp := OmniLight3D.new()
 		lamp.position = spec[0]
 		lamp.light_color = spec[1]
