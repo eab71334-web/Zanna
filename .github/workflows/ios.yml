@@ -1,0 +1,47 @@
+name: iOS IPA (unsigned)
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the fly model from Releases (optional)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets
+          gh release download assets-v1 -p '*.glb' -O assets/fly.glb || echo "No model yet, using the simple fly"
+      - name: Install Godot 4.3
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/4.3-stable
+          curl -sfL $base/Godot_v4.3-stable_macos.universal.zip -o godot.zip
+          curl -sfL $base/Godot_v4.3-stable_export_templates.tpz -o templates.zip
+          unzip -q godot.zip -d "$RUNNER_TEMP"
+          t="$HOME/Library/Application Support/Godot/export_templates/4.3.stable"
+          mkdir -p "$t" && unzip -q -j templates.zip 'templates/ios.zip' 'templates/version.txt' -d "$t"
+          rm godot.zip templates.zip
+      - name: Export Xcode project
+        run: |
+          G="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+          mkdir -p build/ios
+          "$G" --headless --import
+          "$G" --headless --export-release "iOS" build/ios/Zanna.ipa
+          ls build/ios
+      - name: Build IPA
+        run: |
+          xcodebuild -project build/ios/Zanna.xcodeproj -scheme Zanna -configuration Release \
+            -sdk iphoneos -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          app=$(find build/dd/Build/Products -name '*.app' -maxdepth 2 | head -1)
+          mkdir -p build/Payload && cp -r "$app" build/Payload/
+          cd build && zip -qr Zanna-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zanna-iOS
+          path: build/Zanna-unsigned.ipa

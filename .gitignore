@@ -1,0 +1,5 @@
+.godot/
+*.import
+*.uid
+build/
+assets/fly.glb
