@@ -530,8 +530,8 @@ func _take_shots() -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.near = 0.02
-	cam.fov = 45
-	cam.position = fly.global_position + Vector3(0.6, 0.06, -0.1)
+	cam.fov = 40
+	cam.position = fly.global_position + Vector3(0.5, 0.03, -0.22)
 	cam.look_at(fly.global_position)
 	cam.current = true
 	await _snap("5_feeding_side")

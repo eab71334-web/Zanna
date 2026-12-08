@@ -252,7 +252,10 @@ func _animate(delta: float) -> void:
 		var tube: Node3D = set_.get("proboscis")
 		if tube:
 			var out := feeding != ""
-			var full := 1.45 if own else 1.0
+			var full := 1.45 if own else 1.75
+			var thick := 1.0 if own or not out else 1.8
+			tube.scale.x = thick
+			tube.scale.z = thick
 			var length := full if out else 0.12
 			if feeding == "suck":
 				length = full + sin(_time * 16.0) * 0.09
