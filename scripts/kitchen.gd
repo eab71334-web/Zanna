@@ -304,7 +304,8 @@ func _table_and_chairs() -> void:
 	pizza.uv1_scale = Vector3.ONE / 0.8
 	pizza.uv1_offset = Vector3(0.5, 0.5, 0.5)
 	cyl(Vector3(-1.25, 1.87, -0.15), 0.4, 0.07, pizza)
-	food_spots.append([Vector3(-1.25, 2.0, -0.15), "PIZZA"])
+	solid(Vector3(-1.25, 1.855, -0.15), Vector3(0.66, 0.1, 0.66), null)      # you can stand on the pizza
+	food_spots.append([Vector3(-1.25, 1.93, -0.15), "PIZZA"])
 	food_spots.append([Vector3(1.2, 2.0, -0.15), "CAKE"])
 	for p in [Vector3(-1.9, 1.79, -1.3), Vector3(1.9, 1.79, 0.35), Vector3(0.1, 1.81, -1.35)]:
 		_breakable(p, "glass" if p.z > -1.34 else "vase")

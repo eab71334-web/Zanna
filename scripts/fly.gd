@@ -74,7 +74,8 @@ func _ready() -> void:
 		arm.add_child(camera)
 		camera.current = true
 		_fp = Node3D.new()
-		_fp.position = Vector3(0, -0.034, -0.004)
+		_fp.position = Vector3(0, -0.03, -0.028)
+		_fp.scale = Vector3.ONE * 0.82
 		camera.add_child(_fp)
 		_fp_parts = _make_model(_fp)
 		for name_ in _fp_parts:
@@ -111,11 +112,11 @@ func _make_model(parent: Node3D) -> Dictionary:
 func _build_puddle() -> void:
 	_puddle = MeshInstance3D.new()
 	var drop := SphereMesh.new()
-	drop.radius = 0.075
-	drop.height = 0.15
+	drop.radius = 0.048
+	drop.height = 0.096
 	_puddle.mesh = drop
 	var liquid := StandardMaterial3D.new()
-	liquid.albedo_color = Color(0.75, 0.95, 0.65, 0.6)
+	liquid.albedo_color = Color(0.78, 0.95, 0.7, 0.45)
 	liquid.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	liquid.roughness = 0.02
 	liquid.metallic_specular = 1.0
@@ -240,8 +241,8 @@ func _animate(delta: float) -> void:
 				else:
 					turn.x = -0.35 if i > 0 else 0.0
 				if own and i == 0:
-					turn.x += 0.75                      # reach forward into view
-					turn.y += s * 0.12
+					turn.x += 1.1                       # reach forward into view
+					turn.y += s * 0.05
 					if feeding != "":
 						turn.y += -s * absf(sin(_time * 9.0)) * 0.12
 				leg.rotation = leg.rotation.lerp(turn, minf(delta * 25.0, 1.0))
@@ -251,11 +252,12 @@ func _animate(delta: float) -> void:
 		var tube: Node3D = set_.get("proboscis")
 		if tube:
 			var out := feeding != ""
-			var length := 1.0 if out else 0.12
+			var full := 1.45 if own else 1.0
+			var length := full if out else 0.12
 			if feeding == "suck":
-				length = 1.0 + sin(_time * 16.0) * 0.07
+				length = full + sin(_time * 16.0) * 0.09
 			tube.scale.y = lerpf(tube.scale.y, length, minf(delta * 9.0, 1.0))
-			tube.rotation.x = lerpf(tube.rotation.x, (1.15 if own else 0.25) if out else 0.0, minf(delta * 9.0, 1.0))
+			tube.rotation.x = lerpf(tube.rotation.x, (0.8 if own else 0.25) if out else 0.0, minf(delta * 9.0, 1.0))
 			tube.visible = out or tube.scale.y > 0.2
 	# the saliva pool: spreads while spitting, drawn back in while sucking
 	_puddle.visible = feeding != ""
@@ -264,7 +266,7 @@ func _animate(delta: float) -> void:
 		if feeding == "suck":
 			grow = 0.65 + 0.35 * absf(sin((feed_time - SPIT_TIME) * 3.0))
 		var heading := Vector3.FORWARD.rotated(Vector3.UP, visual.rotation.y)
-		var at := global_position + heading * 0.17
+		var at := global_position + heading * 0.15
 		at.y = maxf(food_top, global_position.y - RADIUS) + 0.008
 		_puddle.global_position = at
 		_puddle.scale = Vector3(grow, grow * 0.22, grow)

@@ -74,7 +74,7 @@ func _add_food(pos: Vector3, title: String) -> void:
 	add_child(node)
 	match title:
 		"PIZZA":
-			var crumb := _blob(node, Vector3(0, -0.04, 0), 0.16, Color(0.96, 0.76, 0.32), 0.5)
+			var crumb := _blob(node, Vector3(0, -0.035, 0), 0.11, Color(0.96, 0.76, 0.32), 0.5)
 			crumb.scale.y = 0.4
 		"CAKE":
 			_tube(node, Vector3(0, -0.07, 0), 0.34, 0.2, Color(0.45, 0.22, 0.1))
@@ -102,7 +102,7 @@ func _add_food(pos: Vector3, title: String) -> void:
 	label.outline_size = 10
 	node.add_child(label)
 	# where a fly stands on it: height above the node and how wide it is
-	var stand: Array = {"PIZZA": [0.03, 0.35], "CAKE": [0.3, 0.34], "JUICE": [-0.11, 0.5],
+	var stand: Array = {"PIZZA": [0.0, 0.35], "CAKE": [0.3, 0.34], "JUICE": [-0.11, 0.5],
 		"JAM": [0.28, 0.28], "TRASH": [-0.02, 0.3]}[title]
 	foods.append({"node": node, "left": 40.0, "top": stand[0], "radius": stand[1]})
 
@@ -515,8 +515,12 @@ func _take_shots() -> void:
 	var pizza: Vector3 = foods.filter(func(f): return f.radius == 0.35)[0].node.global_position
 	await _pose(fly, pizza + Vector3(0, 0.2, 0.2), 0.0, -0.55)
 	await _snap("2_spitting")
-	await _frames(60)
+	for f in foods:
+		f.left = 40.0
+	await _frames(30)
 	await _snap("3_sucking")
+	for f in foods:
+		f.left = 40.0
 	fly.set_first_person(false)
 	eye.visible = false
 	fly.pitch = -0.45
@@ -527,7 +531,7 @@ func _take_shots() -> void:
 	add_child(cam)
 	cam.near = 0.02
 	cam.fov = 45
-	cam.position = fly.global_position + Vector3(0.75, 0.18, -0.15)
+	cam.position = fly.global_position + Vector3(0.6, 0.06, -0.1)
 	cam.look_at(fly.global_position)
 	cam.current = true
 	await _snap("5_feeding_side")
