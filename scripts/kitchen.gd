@@ -44,6 +44,11 @@ func tex(name_: String, tiles_per_unit: float, rough := 0.6) -> StandardMaterial
 	return _mats[key]
 
 
+func _dim(material: StandardMaterial3D, level: float) -> StandardMaterial3D:
+	material.albedo_color = Color(level, level, level)
+	return material
+
+
 # A box with chamfered edges: edges catch light, which reads far more real than a plain cube.
 func rounded_mesh(size: Vector3, r: float) -> ArrayMesh:
 	var h := size * 0.5
@@ -186,7 +191,7 @@ func _counter_run() -> void:
 	rbox(Vector3(0.9, 3.0, -5.97), Vector3(8.2, 1.7, 0.08), tex("tiles", 0.7, 0.15), 0.01)
 	rbox(Vector3(-5.5, 3.0, -5.97), Vector3(4.6, 1.7, 0.08), tex("tiles", 0.7, 0.15), 0.01)
 	solid(Vector3(-2.5, 1.0, -5.25), Vector3(11.0, 2.0, 1.5), cabinet)
-	solid(Vector3(-2.5, 2.08, -5.2), Vector3(11.1, 0.16, 1.62), tex("marble", 0.45, 0.15))
+	solid(Vector3(-2.5, 2.08, -5.2), Vector3(11.1, 0.16, 1.62), _dim(tex("marble", 0.45, 0.15), 0.78))
 	for i in 8:
 		var x := -7.3 + i * 1.375
 		if absf(x - 0.35) < 0.8:

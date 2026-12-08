@@ -512,8 +512,8 @@ func _take_shots() -> void:
 	man.timer = 1000.0
 	await _pose(fly, Vector3(-0.4, 2.9, 3.6), 0.1, -0.25)
 	await _snap("1_flying")
-	await _pose(fly, foods[0].node.global_position + Vector3(0, 0.2, 0.2), 0.0, -0.55)
-	await _frames(10)
+	var pizza: Vector3 = foods.filter(func(f): return f.radius == 0.35)[0].node.global_position
+	await _pose(fly, pizza + Vector3(0, 0.2, 0.2), 0.0, -0.55)
 	await _snap("2_spitting")
 	await _frames(60)
 	await _snap("3_sucking")

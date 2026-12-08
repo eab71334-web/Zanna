@@ -74,7 +74,7 @@ func _ready() -> void:
 		arm.add_child(camera)
 		camera.current = true
 		_fp = Node3D.new()
-		_fp.position = Vector3(0, -0.055, 0.075)
+		_fp.position = Vector3(0, -0.034, -0.004)
 		camera.add_child(_fp)
 		_fp_parts = _make_model(_fp)
 		for name_ in _fp_parts:
