@@ -18,6 +18,7 @@ var visual: Node3D
 var camera: Camera3D
 var wings: Array[Node3D] = []
 var _time := 0.0
+var first_person := false
 
 
 func _ready() -> void:
@@ -25,33 +26,35 @@ func _ready() -> void:
 	collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
-	sphere.radius = 0.18
+	sphere.radius = 0.13
 	shape.shape = sphere
 	add_child(shape)
 	visual = Node3D.new()
 	add_child(visual)
 	if not _load_model():
 		_build_simple_fly()
+		visual.scale = Vector3.ONE * 0.7
 	var marker := Label3D.new()
 	marker.text = "▼"
 	marker.modulate = color
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	marker.pixel_size = 0.004
-	marker.position.y = 0.45
+	marker.pixel_size = 0.0022
+	marker.position.y = 0.3
 	add_child(marker)
+	marker.visible = not is_local
 	target_pos = position
 	if is_local:
 		var arm := SpringArm3D.new()
 		arm.name = "Arm"
-		arm.spring_length = 1.7
-		arm.margin = 0.1
+		arm.spring_length = 1.05
+		arm.margin = 0.08
 		arm.collision_mask = 1
-		arm.position.y = 0.3
+		arm.position.y = 0.18
 		arm.top_level = true
 		add_child(arm)
 		camera = Camera3D.new()
-		camera.fov = 70
-		camera.near = 0.02
+		camera.fov = 76
+		camera.near = 0.015
 		arm.add_child(camera)
 		camera.current = true
 
@@ -78,7 +81,7 @@ func _load_model() -> bool:
 		box = b if first else box.merge(b)
 		first = false
 	if not first:
-		var s := 0.55 / maxf(box.get_longest_axis_size(), 0.001)
+		var s := 0.36 / maxf(box.get_longest_axis_size(), 0.001)
 		model.scale = Vector3.ONE * s
 		model.position = -box.get_center() * s
 	for player in model.find_children("*", "AnimationPlayer", true, false):
@@ -130,6 +133,13 @@ func look(delta_px: Vector2) -> void:
 	pitch = clampf(pitch - delta_px.y * 0.004, -1.2, 0.7)
 
 
+func set_first_person(on: bool) -> void:
+	first_person = on
+	visual.visible = not on
+	var arm := get_node("Arm") as SpringArm3D
+	arm.spring_length = 0.0 if on else 1.05
+
+
 func swatted() -> void:
 	stun = 2.0
 
@@ -155,5 +165,9 @@ func _physics_process(delta: float) -> void:
 	visual.rotation.y = lerp_angle(visual.rotation.y, yaw, minf(delta * 12.0, 1.0))
 	visual.position.y = sin(_time * 9.0) * 0.015
 	var arm := get_node("Arm") as SpringArm3D
-	arm.global_position = global_position + Vector3(0, 0.3, 0)
-	arm.rotation = Vector3(pitch, yaw, 0)
+	arm.global_position = global_position + Vector3(0, 0.0 if first_person else 0.18, 0)
+	var bank := -move_input.x * (0.12 if first_person else 0.04)
+	arm.rotation = Vector3(pitch, yaw, lerpf(arm.rotation.z, bank, minf(delta * 6.0, 1.0)))
+	# speed widens the view a little
+	var fov := (92.0 if first_person else 74.0) + velocity.length() * 1.6
+	camera.fov = lerpf(camera.fov, fov, minf(delta * 4.0, 1.0))

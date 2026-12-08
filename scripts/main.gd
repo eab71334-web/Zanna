@@ -1,6 +1,7 @@
 extends Node3D
 # Kitchen, round rules, menu and LAN co-op (the host decides food and swats).
 
+const Kitchen := preload("res://scripts/kitchen.gd")
 const Fly := preload("res://scripts/fly.gd")
 const Man := preload("res://scripts/man.gd")
 const TouchUI := preload("res://scripts/touch_ui.gd")
@@ -9,6 +10,7 @@ const PORT := 24565
 const ROUND_TIME := 150.0
 const GOAL := 100
 const MAX_PLAYERS := 4
+const MAN_START := Vector3(4.2, 0, 2.8)
 const COLORS := [Color(0.2, 0.7, 1.0), Color(1.0, 0.6, 0.1), Color(0.4, 0.9, 0.3), Color(0.9, 0.4, 0.9)]
 
 var foods: Array = []        # {node, left}
@@ -26,10 +28,11 @@ var status: Label
 var hud: Label
 var touch: Control
 var breakables: Array[Node3D] = []
+var eye: ColorRect
 
 
 func _ready() -> void:
-	_build_kitchen()
+	_build_world()
 	_build_ui()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -38,107 +41,91 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func(): _back_to_menu("Host left"))
 	if "--smoke" in OS.get_cmdline_user_args():
 		_smoke_test()
+	elif "--shots" in OS.get_cmdline_user_args():
+		_take_shots()
 
 
 # ---------- world ----------
 
-func _solid(pos: Vector3, size: Vector3, c: Color) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.position = pos
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mesh.material_override = mat
-	body.add_child(mesh)
-	var shape := CollisionShape3D.new()
-	var b := BoxShape3D.new()
-	b.size = size
-	shape.shape = b
-	body.add_child(shape)
-	add_child(body)
-	return body
-
-
-func _build_kitchen() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.55, 0.75, 0.9)
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(1, 0.95, 0.88)
-	e.ambient_light_energy = 0.55
-	env.environment = e
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.light_energy = 0.9
-	sun.shadow_enabled = true
-	add_child(sun)
-
-	# floor tiles, walls, ceiling
-	_solid(Vector3(0, -0.5, 0), Vector3(16, 1, 12), Color(0.85, 0.8, 0.7))
-	for x in range(-7, 8, 2):
-		for z in range(-5, 6, 2):
-			_solid(Vector3(x, 0.005, z), Vector3(1, 0.01, 1), Color(0.7, 0.35, 0.3))
-	_solid(Vector3(0, 4, -6.25), Vector3(16, 8, 0.5), Color(0.95, 0.85, 0.55))
-	_solid(Vector3(0, 4, 6.25), Vector3(16, 8, 0.5), Color(0.95, 0.85, 0.55))
-	_solid(Vector3(-8.25, 4, 0), Vector3(0.5, 8, 12), Color(0.65, 0.85, 0.75))
-	_solid(Vector3(8.25, 4, 0), Vector3(0.5, 8, 12), Color(0.65, 0.85, 0.75))
-	_solid(Vector3(0, 8.25, 0), Vector3(16, 0.5, 12), Color(0.97, 0.97, 0.95))
-
-	# table with legs
-	_solid(Vector3(0, 1.9, -1), Vector3(5, 0.2, 2.8), Color(0.65, 0.4, 0.2))
-	for x in [-2.3, 2.3]:
-		for z in [-2.2, 0.2]:
-			_solid(Vector3(x, 0.9, z), Vector3(0.2, 1.8, 0.2), Color(0.5, 0.3, 0.15))
-	# counter, fridge, bin, shelf
-	_solid(Vector3(-4.5, 1.0, -5.2), Vector3(5, 2.0, 1.6), Color(0.3, 0.55, 0.7))
-	_solid(Vector3(6.8, 2.6, -4.8), Vector3(2.0, 5.2, 2.0), Color(0.9, 0.93, 0.95))
-	_solid(Vector3(6.8, 0.7, 4.5), Vector3(1.4, 1.4, 1.4), Color(0.3, 0.35, 0.3))
-	_solid(Vector3(-7.4, 3.6, 1.0), Vector3(1.2, 0.2, 4.0), Color(0.65, 0.4, 0.2))
-
-	# things the man can break
-	for p in [Vector3(-1.9, 2.3, -1.9), Vector3(1.9, 2.3, 0.0), Vector3(-5.5, 2.3, -5.0),
-			Vector3(-3.0, 2.3, -5.0), Vector3(-7.4, 4.0, -0.3), Vector3(-7.4, 4.0, 2.3)]:
-		breakables.append(_solid(p, Vector3(0.4, 0.6, 0.4), Color(0.2, 0.6, 0.85)))
-
-	_add_food(Vector3(-0.9, 2.1, -1.2), Color(1.0, 0.75, 0.2), "PIZZA")
-	_add_food(Vector3(1.0, 2.1, -0.7), Color(1.0, 0.5, 0.65), "CAKE")
-	_add_food(Vector3(-4.3, 2.1, -5.0), Color(1.0, 0.5, 0.0), "JUICE")
-	_add_food(Vector3(6.8, 1.5, 4.5), Color(0.5, 0.75, 0.2), "TRASH")
-	_add_food(Vector3(-7.4, 3.8, 1.0), Color(0.9, 0.2, 0.2), "JAM")
-
+func _build_world() -> void:
+	var kitchen := Kitchen.new()
+	add_child(kitchen)
+	breakables = kitchen.breakables
+	for spot in kitchen.food_spots:
+		_add_food(spot[0], spot[1])
 	man = Man.new()
-	man.position = Vector3(3.5, 0, 2.5)
+	man.position = MAN_START
 	add_child(man)
 	man.swat_hit.connect(_on_swat)
 
 
-func _add_food(pos: Vector3, c: Color, title: String) -> void:
+# Each food is a small model; it shrinks as the flies eat it.
+func _add_food(pos: Vector3, title: String) -> void:
 	var node := Node3D.new()
 	node.position = pos
-	var mesh := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.4
-	cyl.bottom_radius = 0.45
-	cyl.height = 0.2
-	mesh.mesh = cyl
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mesh.material_override = mat
-	node.add_child(mesh)
+	add_child(node)
+	match title:
+		"PIZZA":
+			var crumb := _blob(node, Vector3(0, -0.04, 0), 0.16, Color(0.96, 0.76, 0.32), 0.5)
+			crumb.scale.y = 0.4
+		"CAKE":
+			_tube(node, Vector3(0, -0.07, 0), 0.34, 0.2, Color(0.45, 0.22, 0.1))
+			_tube(node, Vector3(0, 0.06, 0), 0.34, 0.07, Color(0.98, 0.85, 0.82))
+			_tube(node, Vector3(0, 0.17, 0), 0.34, 0.15, Color(0.45, 0.22, 0.1))
+			_tube(node, Vector3(0, 0.27, 0), 0.355, 0.06, Color(0.97, 0.55, 0.65))
+			_blob(node, Vector3(0.05, 0.37, 0), 0.08, Color(0.75, 0.04, 0.08), 0.1)
+		"JUICE":
+			_tube(node, Vector3(0, -0.12, 0), 0.5, 0.012, Color(0.98, 0.6, 0.05))
+			_tube(node, Vector3(0.38, -0.12, 0.2), 0.22, 0.014, Color(0.98, 0.6, 0.05))
+			var carton := _tube(node, Vector3(-0.45, 0.04, -0.15), 0.18, 0.7, Color(0.95, 0.5, 0.08))
+			carton.rotation.z = PI / 2
+		"JAM":
+			_tube(node, Vector3(0, 0.02, 0), 0.26, 0.4, Color(0.62, 0.03, 0.1))
+			_tube(node, Vector3(0, 0.25, 0), 0.28, 0.05, Color(0.85, 0.86, 0.88))
+		_:
+			_blob(node, Vector3(0, -0.08, 0), 0.17, Color(0.95, 0.82, 0.15), 0.5)
+			var peel := _tube(node, Vector3(0.18, -0.1, 0.05), 0.05, 0.4, Color(0.95, 0.8, 0.1))
+			peel.rotation.z = 1.3
 	var label := Label3D.new()
 	label.text = title
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 0.55
-	label.pixel_size = 0.005
-	label.outline_size = 8
+	label.position.y = 0.6
+	label.pixel_size = 0.003
+	label.outline_size = 10
 	node.add_child(label)
-	add_child(node)
 	foods.append({"node": node, "left": 40.0})
+
+
+func _food_material(c: Color, rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	return m
+
+
+func _tube(parent: Node, pos: Vector3, radius: float, height: float, c: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = _food_material(c, 0.25)
+	parent.add_child(node)
+	return node
+
+
+func _blob(parent: Node, pos: Vector3, radius: float, c: Color, rough: float) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	node.mesh = mesh
+	node.position = pos
+	node.material_override = _food_material(c, rough)
+	parent.add_child(node)
+	return node
 
 
 # ---------- menu ----------
@@ -146,6 +133,14 @@ func _add_food(pos: Vector3, c: Color, title: String) -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	eye = ColorRect.new()
+	eye.set_anchors_preset(Control.PRESET_FULL_RECT)
+	eye.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lens := ShaderMaterial.new()
+	lens.shader = load("res://scripts/fly_eye.gdshader")
+	eye.material = lens
+	eye.visible = false
+	layer.add_child(eye)
 	touch = TouchUI.new()
 	touch.visible = false
 	layer.add_child(touch)
@@ -236,7 +231,7 @@ func _begin() -> void:
 	score_float = 0.0
 	damage = 0
 	time_left = ROUND_TIME
-	man.position = Vector3(3.5, 0, 2.5)
+	man.position = MAN_START
 	man.anger = 0.0
 	man.state = "walk"
 	man.timer = 4.0
@@ -245,7 +240,6 @@ func _begin() -> void:
 		f.node.scale = Vector3.ONE
 	for b in breakables:
 		b.visible = true
-		b.process_mode = Node.PROCESS_MODE_INHERIT
 	menu.visible = false
 	touch.visible = true
 
@@ -258,6 +252,7 @@ func _back_to_menu(message: String) -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	touch.reset()
 	touch.visible = false
+	eye.visible = false
 	menu.visible = true
 	status.text = message
 	hud.text = ""
@@ -301,6 +296,10 @@ func _physics_process(delta: float) -> void:
 		fly.lift_input = clampf(touch.lift() + key_lift, -1.0, 1.0)
 		fly.look(touch.look_delta)
 		touch.look_delta = Vector2.ZERO
+		if touch.view_pressed or Input.is_action_just_pressed("ui_focus_next"):
+			touch.view_pressed = false
+			fly.set_first_person(not fly.first_person)
+			eye.visible = fly.first_person
 		if multiplayer.get_peers().size() > 0:
 			_receive_fly.rpc(fly.position, fly.yaw)
 	if multiplayer.is_server():
@@ -315,7 +314,7 @@ func _run_rules(delta: float) -> void:
 		if f.left <= 0.0:
 			continue
 		for fly in active:
-			if fly.global_position.distance_to(f.node.global_position) < 0.65:
+			if fly.global_position.distance_to(f.node.global_position) < 0.6:
 				var bite := minf(delta * 8.0, f.left)
 				f.left -= bite
 				score_float += bite
@@ -343,7 +342,6 @@ func _on_swat(point: Vector3) -> void:
 	for b in breakables:
 		if b.visible and b.global_position.distance_to(point) < 1.3:
 			b.visible = false
-			b.process_mode = Node.PROCESS_MODE_DISABLED
 			damage += 150
 
 
@@ -386,7 +384,6 @@ func _receive_world(man_pos: Vector3, man_yaw: float, swatter: Vector3, state: S
 		foods[i].left = left[i]
 	for i in breakables.size():
 		breakables[i].visible = not broken[i]
-		breakables[i].process_mode = Node.PROCESS_MODE_DISABLED if broken[i] else Node.PROCESS_MODE_INHERIT
 	score = new_score
 	damage = new_damage
 	time_left = new_time
@@ -423,3 +420,60 @@ func _smoke_test() -> void:
 		await get_tree().physics_frame
 	print("SMOKE ate=%s score=%d anger=%.2f" % [ate, score, man.anger])
 	get_tree().quit(0 if ate and man.anger > 0.0 else 1)
+
+
+# ---------- CI screenshots ----------
+
+func _take_shots() -> void:
+	await _snap("0_menu")
+	_start_solo()
+	var fly = flies[1]
+	set_physics_process(false)
+	await _snap("1_start")
+	fly.global_position = Vector3(-1.9, 2.5, 0.8)
+	fly.yaw = -0.45
+	fly.pitch = -0.3
+	await _snap("2_table")
+	fly.set_first_person(true)
+	eye.visible = true
+	await _snap("3_fly_eye")
+	fly.set_first_person(false)
+	eye.visible = false
+	fly.global_position = Vector3(3.5, 3.6, 4.8)
+	fly.yaw = 0.55
+	fly.pitch = -0.28
+	await _snap("4_room")
+	man.position = Vector3(3.6, 0, 1.2)
+	man.rotation.y = atan2(0.6, -2.4)
+	fly.global_position = Vector3(3.2, 3.3, 4.2)
+	fly.yaw = 0.0
+	fly.pitch = -0.05
+	await _snap("5_man")
+	man.state = "walk"
+	man.timer = 0.0
+	for i in 40:
+		man.think(1.0 / 60.0, [fly])
+		await get_tree().process_frame
+	await _snap("6_swat")
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.position = fly.global_position + Vector3(0.45, 0.25, -0.55)
+	cam.look_at(fly.global_position)
+	cam.fov = 45
+	cam.near = 0.02
+	cam.current = true
+	await _snap("7_fly_front")
+	cam.position = Vector3(-7.2, 5.4, 5.4)
+	cam.look_at(Vector3(1.0, 1.8, -2.5))
+	cam.fov = 75
+	await _snap("8_kitchen")
+	get_tree().quit()
+
+
+func _snap(name_: String) -> void:
+	for i in 20:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute("res://shots")
+	get_viewport().get_texture().get_image().save_png("res://shots/%s.png" % name_)
+	print("shot ", name_)
