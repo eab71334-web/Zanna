@@ -460,7 +460,7 @@ func _take_shots() -> void:
 	man.timer = 1000.0
 	await _pose(fly, Vector3(-0.4, 2.9, 3.6), 0.1, -0.25)
 	await _snap("1_start")
-	await _pose(fly, Vector3(-1.25, 2.3, 0.45), 0.0, -0.5)
+	await _pose(fly, Vector3(-1.25, 2.28, 0.25), 0.0, -0.55)
 	await _snap("2_eating")
 	man.position = Vector3(3.8, 0, 1.2)
 	await _pose(fly, Vector3(3.7, 3.4, 3.8), 0.0, -0.05)

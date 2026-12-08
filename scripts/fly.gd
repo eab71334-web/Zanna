@@ -157,22 +157,36 @@ func _build_first_person_body() -> void:
 	_body = Node3D.new()
 	camera.add_child(_body)
 	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.16, 0.09, 0.04)
-	skin.roughness = 0.45
+	skin.albedo_color = Color(0.42, 0.25, 0.1)
+	skin.roughness = 0.4
 	skin.rim_enabled = true
+	skin.rim = 0.6
+	var hair := StandardMaterial3D.new()
+	hair.albedo_color = Color(0.08, 0.05, 0.02)
 	for side in [-1.0, 1.0]:
 		var leg := Node3D.new()
 		_body.add_child(leg)
-		var knee := Vector3(side * 0.075, -0.045, -0.095)
-		_limb(leg, Vector3(side * 0.045, -0.095, -0.05), knee, 0.0085, skin)
-		_limb(leg, knee, Vector3(side * 0.036, -0.07, -0.15), 0.0055, skin)
+		# three thin joints from the lower corner toward the middle
+		var points := [Vector3(side * 0.13, -0.125, -0.09), Vector3(side * 0.105, -0.072, -0.13),
+			Vector3(side * 0.062, -0.088, -0.155), Vector3(side * 0.038, -0.08, -0.172)]
+		var widths := [0.0048, 0.0032, 0.0019]
+		for j in 3:
+			var from: Vector3 = points[j]
+			var to: Vector3 = points[j + 1]
+			_limb(leg, from, to, widths[j], skin)
+			for k in 5:
+				var at := from.lerp(to, (k + 0.5) / 5.0)
+				_limb(leg, at, at + Vector3(side * 0.004, 0.009 - (k % 2) * 0.003, -0.003), 0.0004, hair)
 		_legs.append(leg)
-		_limb(_body, Vector3(side * 0.012, 0.062, -0.1), Vector3(side * 0.045, 0.048, -0.15), 0.0017, skin)
+		# short feelers peeking in from the top
+		_limb(_body, Vector3(side * 0.016, 0.125, -0.11), Vector3(side * 0.03, 0.1, -0.13), 0.0022, skin)
+		_limb(_body, Vector3(side * 0.03, 0.1, -0.13), Vector3(side * 0.046, 0.097, -0.14), 0.0007, hair)
+	# the feeding tube stays out of sight until you eat
 	_tongue = Node3D.new()
-	_tongue.position = Vector3(0, -0.085, -0.09)
+	_tongue.position = Vector3(0, -0.17, -0.11)
 	_body.add_child(_tongue)
-	_limb(_tongue, Vector3.ZERO, Vector3(0, 0.004, -0.045), 0.009, skin)
-	_limb(_tongue, Vector3(0, 0.004, -0.045), Vector3(0, -0.002, -0.07), 0.014, skin)
+	_limb(_tongue, Vector3(0, -0.03, 0.01), Vector3(0, 0.028, -0.025), 0.006, skin)
+	_limb(_tongue, Vector3(0, 0.028, -0.025), Vector3(0, 0.037, -0.04), 0.009, skin)
 
 
 func _limb(parent: Node3D, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
@@ -242,8 +256,8 @@ func _physics_process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, fov, minf(delta * 4.0, 1.0))
 	if first_person:
 		# feeding tube reaches out while eating, legs rub together; swats spin the view
-		var reach := -0.045 if eating else 0.02
-		_tongue.position.z = lerpf(_tongue.position.z, -0.09 + reach, minf(delta * 10.0, 1.0))
+		var height := -0.108 + sin(_time * 12.0) * 0.006 if eating else -0.2
+		_tongue.position.y = lerpf(_tongue.position.y, height, minf(delta * 10.0, 1.0))
 		for i in _legs.size():
 			var side := -1.0 if i == 0 else 1.0
 			_legs[i].position.x = -side * 0.012 * absf(sin(_time * 14.0)) if eating else 0.0
