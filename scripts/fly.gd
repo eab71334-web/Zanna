@@ -68,7 +68,10 @@ func _load_model() -> bool:
 	if scene == null:
 		return false
 	var model := scene.instantiate() as Node3D
-	visual.add_child(model)
+	var turn := Node3D.new()
+	turn.rotation.y = PI   # this model faces +Z, the game flies toward -Z
+	visual.add_child(turn)
+	turn.add_child(model)
 	var box := AABB()
 	var first := true
 	for mesh in model.find_children("*", "MeshInstance3D", true, false):
@@ -84,7 +87,7 @@ func _load_model() -> bool:
 		var s := 0.36 / maxf(box.get_longest_axis_size(), 0.001)
 		model.scale = Vector3.ONE * s
 		model.position = -box.get_center() * s
-	# the downloaded model is very dark: lift it and tint it with the player's colour
+	# soften the downloaded model's shine and add a hint of the player's colour
 	for mesh in model.find_children("*", "MeshInstance3D", true, false):
 		var instance := mesh as MeshInstance3D
 		for i in instance.mesh.get_surface_count():
@@ -94,10 +97,10 @@ func _load_model() -> bool:
 			var lifted := source.duplicate() as BaseMaterial3D
 			lifted.metallic = 0.0
 			lifted.rim_enabled = true
-			lifted.rim = 0.8
+			lifted.rim = 0.35
 			lifted.emission_enabled = true
-			lifted.emission = color * 0.12
-			lifted.albedo_color = Color(1.8, 1.8, 1.8, source.albedo_color.a)
+			lifted.emission = color * 0.05
+			lifted.albedo_color = Color(0.85, 0.85, 0.85, source.albedo_color.a)
 			instance.set_surface_override_material(i, lifted)
 	for player in model.find_children("*", "AnimationPlayer", true, false):
 		var list: PackedStringArray = (player as AnimationPlayer).get_animation_list()

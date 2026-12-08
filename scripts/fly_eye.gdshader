@@ -14,7 +14,7 @@ void fragment() {
 	vec2 c = UV - 0.5;
 	float d = length(c * vec2(1.15, 1.0));
 	float edge = smoothstep(0.18, 0.62, d);
-	float line = hex_edge(FRAGCOORD.xy / 26.0) * (0.05 + edge * 0.35);
+	float line = hex_edge(FRAGCOORD.xy / 26.0) * (0.02 + edge * 0.22);
 	float shade = smoothstep(0.42, 0.72, d) * 0.8;
 	COLOR = vec4(0.04, 0.01, 0.02, clamp(line + shade, 0.0, 0.92));
 }

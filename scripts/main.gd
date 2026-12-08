@@ -456,6 +456,9 @@ func _take_shots() -> void:
 	fly.global_position = Vector3(3.2, 3.3, 4.2)
 	fly.yaw = 0.0
 	fly.pitch = -0.05
+	for i in 30:
+		await get_tree().process_frame
+	man.swatter.global_position = man.rest_point()
 	await _snap("5_man")
 	man.state = "walk"
 	man.timer = 0.0

@@ -142,13 +142,14 @@ func _lights() -> void:
 	e.ambient_light_color = Color(0.85, 0.86, 0.95)
 	e.ambient_light_energy = 0.34
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 0.9
 	env.environment = e
 	add_child(env)
 	# afternoon sun through the room (ceiling casts no shadow so it can get in)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_color = Color(1.0, 0.93, 0.8)
-	sun.light_energy = 0.55
+	sun.light_energy = 0.4
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 30.0
 	add_child(sun)
