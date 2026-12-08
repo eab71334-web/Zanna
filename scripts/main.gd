@@ -276,6 +276,8 @@ func _spawn(id: int) -> void:
 	fly.position = Vector3(-1.5 + index, 3.5, 3.5)
 	add_child(fly)
 	flies[id] = fly
+	if fly.is_local:
+		eye.visible = fly.first_person
 
 
 func _on_peer_connected(id: int) -> void:
@@ -356,12 +358,31 @@ func _on_swat(point: Vector3) -> void:
 func _process(delta: float) -> void:
 	if not playing:
 		return
+	_update_senses()
 	for f in foods:
 		f.node.scale = Vector3.ONE * maxf(f.left / 40.0, 0.001)
 		f.node.visible = f.left > 0.0
 	hud.text = "FOOD %d/%d    TIME %d    DAMAGE $%d" % [score, GOAL, int(ceil(time_left)), damage]
 	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		hud.text += "\nYour IP: " + _local_ip()
+
+
+# Eating animation, and a red rim when the swatter is aimed at you.
+func _update_senses() -> void:
+	var me := multiplayer.get_unique_id()
+	if not flies.has(me):
+		return
+	var fly = flies[me]
+	fly.eating = false
+	for f in foods:
+		if f.left > 0.0 and fly.global_position.distance_to(f.node.global_position) < 0.6:
+			fly.eating = true
+	var danger := 0.0
+	if man.warning.visible and fly.global_position.distance_to(man.warning.global_position) < man.RADIUS * 1.8:
+		danger = 1.0
+	(eye.material as ShaderMaterial).set_shader_parameter("danger", danger)
+	# the red ball would fill your whole view from inside
+	man.warning.transparency = 0.7 if fly.first_person and danger > 0.0 else 0.0
 
 
 # ---------- network ----------
@@ -436,61 +457,32 @@ func _take_shots() -> void:
 	await _snap("0_menu")
 	_start_solo()
 	var fly = flies[1]
-	set_physics_process(false)
+	man.timer = 1000.0
+	await _pose(fly, Vector3(-0.4, 2.9, 3.6), 0.1, -0.25)
 	await _snap("1_start")
-	fly.global_position = Vector3(-1.9, 2.5, 0.8)
-	fly.yaw = -0.45
-	fly.pitch = -0.3
-	await _snap("2_table")
-	fly.set_first_person(true)
-	eye.visible = true
-	await _snap("3_fly_eye")
+	await _pose(fly, Vector3(-1.25, 2.3, 0.45), 0.0, -0.5)
+	await _snap("2_eating")
+	man.position = Vector3(3.8, 0, 1.2)
+	await _pose(fly, Vector3(3.7, 3.4, 3.8), 0.0, -0.05)
+	man.timer = 0.0
+	for i in 45:
+		await get_tree().physics_frame
+	set_physics_process(false)
+	await _snap("3_swat_coming")
+	man.show_state("walk", Vector3.ZERO, 0.6)
 	fly.set_first_person(false)
 	eye.visible = false
-	fly.global_position = Vector3(3.5, 3.6, 4.8)
-	fly.yaw = 0.55
-	fly.pitch = -0.28
-	await _snap("4_room")
-	man.position = Vector3(3.6, 0, 1.2)
-	man.rotation.y = atan2(0.6, -2.4)
-	fly.global_position = Vector3(3.2, 3.3, 4.2)
-	fly.yaw = 0.0
-	fly.pitch = -0.05
-	for i in 30:
-		await get_tree().process_frame
-	man.swatter.global_position = man.rest_point()
-	await _snap("5_man")
-	man.state = "walk"
-	man.timer = 0.0
-	for i in 40:
-		man.think(1.0 / 60.0, [fly])
-		await get_tree().process_frame
-	await _snap("6_swat")
-	man.state = "walk"
-	man.show_state("walk", Vector3.ZERO, 0.5)
-	man.swatter.visible = false
-	var cam := Camera3D.new()
-	add_child(cam)
-	cam.fov = 40
-	cam.near = 0.02
-	cam.current = true
-	fly.global_position = Vector3(-4.5, 3.2, 2.5)
-	fly.visual.rotation = Vector3.ZERO
-	var angles := {"7a_fly_from_front": Vector3(0, 0.15, -0.8), "7b_fly_from_side": Vector3(0.8, 0.15, 0)}
-	for label in angles:
-		cam.position = fly.global_position + angles[label]
-		cam.look_at(fly.global_position)
-		await _snap(label)
-	cam.position = man.position + Vector3(-1.2, 3.2, 3.6).rotated(Vector3.UP, man.rotation.y + PI)
-	cam.look_at(man.position + Vector3(0, 2.4, 0))
-	cam.fov = 55
-	await _snap("7c_man_close")
-	man.swatter.visible = true
-	cam.position = Vector3(-7.2, 5.4, 5.4)
-	cam.look_at(Vector3(1.0, 1.8, -2.5))
-	cam.fov = 75
-	await _snap("8_kitchen")
+	await _snap("4_third_person")
 	get_tree().quit()
+
+
+func _pose(fly, pos: Vector3, yaw: float, pitch: float) -> void:
+	fly.global_position = pos
+	fly.velocity = Vector3.ZERO
+	fly.yaw = yaw
+	fly.pitch = pitch
+	for i in 20:
+		await get_tree().physics_frame
 
 
 func _snap(name_: String) -> void:

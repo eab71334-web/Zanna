@@ -84,6 +84,6 @@ func _draw() -> void:
 		draw_circle(_origin, 90, Color(1, 1, 1, 0.15))
 		draw_circle(_knob, 38, Color(1, 1, 1, 0.5))
 	var font := get_theme_default_font()
-	for pair in [[_up_center(), "UP"], [_down_center(), "DOWN"], [_view_center(), "EYE"]]:
+	for pair in [[_up_center(), "UP"], [_down_center(), "DOWN"], [_view_center(), "VIEW"]]:
 		draw_circle(pair[0], 65, Color(0, 0, 0, 0.35))
 		draw_string(font, pair[0] + Vector2(-65, 10), pair[1], HORIZONTAL_ALIGNMENT_CENTER, 130, 28)

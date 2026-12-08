@@ -19,6 +19,10 @@ var camera: Camera3D
 var wings: Array[Node3D] = []
 var _time := 0.0
 var first_person := false
+var eating := false
+var _body: Node3D          # what you see of yourself in first person
+var _tongue: Node3D
+var _legs: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -57,6 +61,8 @@ func _ready() -> void:
 		camera.near = 0.015
 		arm.add_child(camera)
 		camera.current = true
+		_build_first_person_body()
+		set_first_person(true)
 
 
 # Uses the Sketchfab model when the build downloaded it from Releases.
@@ -146,14 +152,55 @@ func _ball(pos: Vector3, radius: float, c: Color) -> void:
 	visual.add_child(node)
 
 
+# Front legs, feelers and the feeding tube, seen from inside the fly's head.
+func _build_first_person_body() -> void:
+	_body = Node3D.new()
+	camera.add_child(_body)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.16, 0.09, 0.04)
+	skin.roughness = 0.45
+	skin.rim_enabled = true
+	for side in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		_body.add_child(leg)
+		var knee := Vector3(side * 0.075, -0.045, -0.095)
+		_limb(leg, Vector3(side * 0.045, -0.095, -0.05), knee, 0.0085, skin)
+		_limb(leg, knee, Vector3(side * 0.036, -0.07, -0.15), 0.0055, skin)
+		_legs.append(leg)
+		_limb(_body, Vector3(side * 0.012, 0.062, -0.1), Vector3(side * 0.045, 0.048, -0.15), 0.0017, skin)
+	_tongue = Node3D.new()
+	_tongue.position = Vector3(0, -0.085, -0.09)
+	_body.add_child(_tongue)
+	_limb(_tongue, Vector3.ZERO, Vector3(0, 0.004, -0.045), 0.009, skin)
+	_limb(_tongue, Vector3(0, 0.004, -0.045), Vector3(0, -0.002, -0.07), 0.014, skin)
+
+
+func _limb(parent: Node3D, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
+	var node := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = from.distance_to(to) + radius * 2.0
+	mesh.radial_segments = 8
+	mesh.rings = 3
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var y := (to - from).normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	node.transform = Transform3D(Basis(x, y, x.cross(y)), (from + to) * 0.5)
+	parent.add_child(node)
+
+
 func look(delta_px: Vector2) -> void:
 	yaw -= delta_px.x * 0.006
-	pitch = clampf(pitch - delta_px.y * 0.004, -1.2, 0.7)
+	pitch = clampf(pitch - delta_px.y * 0.004, -1.25, 1.1)
 
 
 func set_first_person(on: bool) -> void:
 	first_person = on
 	visual.visible = not on
+	if _body:
+		_body.visible = on
 	var arm := get_node("Arm") as SpringArm3D
 	arm.spring_length = 0.0 if on else 1.05
 
@@ -170,8 +217,12 @@ func _physics_process(delta: float) -> void:
 		position = position.lerp(target_pos, minf(delta * 12.0, 1.0))
 		visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, minf(delta * 12.0, 1.0))
 		return
-	var wish := Vector3(move_input.x, 0, move_input.y).rotated(Vector3.UP, yaw)
-	wish.y = lift_input
+	var wish := Vector3(move_input.x, 0, move_input.y)
+	if first_person:
+		# fly where you look
+		wish = wish.rotated(Vector3.RIGHT, pitch)
+	wish = wish.rotated(Vector3.UP, yaw)
+	wish.y += lift_input
 	if stun > 0.0:
 		stun -= delta
 		wish = Vector3(0, -1.0, 0)
@@ -189,3 +240,13 @@ func _physics_process(delta: float) -> void:
 	# speed widens the view a little
 	var fov := (92.0 if first_person else 74.0) + velocity.length() * 1.6
 	camera.fov = lerpf(camera.fov, fov, minf(delta * 4.0, 1.0))
+	if first_person:
+		# feeding tube reaches out while eating, legs rub together; swats spin the view
+		var reach := -0.045 if eating else 0.02
+		_tongue.position.z = lerpf(_tongue.position.z, -0.09 + reach, minf(delta * 10.0, 1.0))
+		for i in _legs.size():
+			var side := -1.0 if i == 0 else 1.0
+			_legs[i].position.x = -side * 0.012 * absf(sin(_time * 14.0)) if eating else 0.0
+			_legs[i].position.y = sin(_time * 9.0 + i * PI) * 0.002 - velocity.length() * 0.002
+		if stun > 0.0:
+			arm.rotation.z = sin(_time * 11.0) * 0.9
