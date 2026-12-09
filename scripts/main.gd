@@ -31,6 +31,9 @@ var breakables: Array[Node3D] = []
 var eye: ColorRect
 var hint: Label
 var menu_camera: Camera3D
+var kitchen: Node3D
+var _was_broken: Array = []
+var _crash: AudioStream = load("res://assets/sfx/crash.mp3")
 
 
 func _ready() -> void:
@@ -50,7 +53,7 @@ func _ready() -> void:
 # ---------- world ----------
 
 func _build_world() -> void:
-	var kitchen := Kitchen.new()
+	kitchen = Kitchen.new()
 	add_child(kitchen)
 	breakables = kitchen.breakables
 	for spot in kitchen.food_spots:
@@ -267,6 +270,7 @@ func _begin() -> void:
 		f.node.scale = Vector3.ONE
 	for b in breakables:
 		b.visible = true
+	_was_broken = []
 	menu.visible = false
 	touch.visible = true
 
@@ -382,9 +386,39 @@ func _process(delta: float) -> void:
 	for f in foods:
 		f.node.scale = Vector3.ONE * maxf(f.left / 40.0, 0.001)
 		f.node.visible = f.left > 0.0
+	_heat(delta)
+	_crash_sounds()
 	hud.text = "FOOD %d/%d    TIME %d    DAMAGE $%d" % [score, GOAL, int(ceil(time_left)), damage]
 	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		hud.text += "\nYour IP: " + _local_ip()
+
+
+# The angrier he is, the hotter and redder the room gets.
+func _heat(delta: float) -> void:
+	var k: float = man.anger
+	kitchen.sun.light_color = Color(1.0, 0.93, 0.8).lerp(Color(1.0, 0.55, 0.4), k)
+	kitchen.env.ambient_light_color = Color(0.85, 0.86, 0.95).lerp(Color(1.0, 0.6, 0.5), k * 0.8)
+	for lamp in kitchen.lamps:
+		if not lamp.has_meta("base"):
+			lamp.set_meta("base", lamp.light_color)
+		lamp.light_color = (lamp.get_meta("base") as Color).lerp(Color(1.0, 0.5, 0.35), k)
+
+
+func _crash_sounds() -> void:
+	if _was_broken.size() != breakables.size():
+		_was_broken = breakables.map(func(b): return not b.visible)
+	for i in breakables.size():
+		var gone: bool = not breakables[i].visible
+		if gone and not _was_broken[i]:
+			var p := AudioStreamPlayer3D.new()
+			p.stream = _crash
+			p.unit_size = 6.0
+			p.max_distance = 40.0
+			add_child(p)
+			p.global_position = breakables[i].global_position
+			p.finished.connect(p.queue_free)
+			p.play()
+		_was_broken[i] = gone
 
 
 # The food within reach of a fly's mouth, or null.

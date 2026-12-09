@@ -23,6 +23,11 @@ var feeding := ""             # "", "spit", "suck"
 var target_pos := Vector3.ZERO
 var target_yaw := 0.0
 var first_person := false
+var dizzy := 0.0              # after a fast crash into another fly
+var _bump_wait := 0.0
+var _buzz: AudioStreamPlayer3D
+var _slurp: AudioStreamPlayer3D
+var _stars: Label3D
 
 var visual: Node3D
 var camera: Camera3D
@@ -58,6 +63,18 @@ func _ready() -> void:
 	marker.visible = not is_local
 	add_child(marker)
 	_build_puddle()
+	add_to_group("flies")
+	_buzz = _sound("res://assets/sfx/buzz.mp3", -10.0)
+	_slurp = _sound("res://assets/sfx/slurp.mp3", -4.0)
+	_stars = Label3D.new()
+	_stars.text = "* * *"
+	_stars.modulate = Color(1, 0.9, 0.2)
+	_stars.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_stars.pixel_size = 0.003
+	_stars.position.y = 0.2
+	_stars.no_depth_test = true
+	_stars.visible = false
+	add_child(_stars)
 	target_pos = position
 	_last = position
 	if is_local:
@@ -84,6 +101,37 @@ func _ready() -> void:
 			if shown:
 				(_fp_parts[name_] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		set_first_person(true)
+
+
+func _sound(path: String, db: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	var stream := load(path) as AudioStream
+	if stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = true
+	p.stream = stream
+	p.volume_db = db
+	p.unit_size = 1.5
+	p.max_distance = 25.0
+	add_child(p)
+	return p
+
+
+# Two flies that hit each other at speed get dizzy and bounce apart.
+func _check_bump(delta: float) -> void:
+	_bump_wait = maxf(_bump_wait - delta, 0.0)
+	dizzy = maxf(dizzy - delta, 0.0)
+	if _bump_wait > 0.0 or walking:
+		return
+	for o in get_tree().get_nodes_in_group("flies"):
+		if o == self or o.walking:
+			continue
+		var d: Vector3 = global_position - o.global_position
+		if d.length() < RADIUS * 2.3 and maxf(_moving, o._moving) > 2.5:
+			dizzy = 2.2
+			_bump_wait = 3.0
+			if is_local:
+				velocity = d.normalized() * 4.0
+			return
 
 
 func _make_model(parent: Node3D) -> Dictionary:
@@ -174,6 +222,7 @@ func _physics_process(delta: float) -> void:
 		visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, minf(delta * 12.0, 1.0))
 	else:
 		_move(delta)
+	_check_bump(delta)
 	var speed := (position - _last).length() / delta
 	_last = position
 	_moving = lerpf(_moving, speed, minf(delta * 10.0, 1.0))
@@ -215,7 +264,8 @@ func _move(delta: float) -> void:
 	jump = false
 	visual.rotation.y = lerp_angle(visual.rotation.y, yaw, minf(delta * 12.0, 1.0))
 	if stun <= 0.0:
-		visual.rotation.z = lerpf(visual.rotation.z, 0.0, minf(delta * 8.0, 1.0))
+		var tilt := sin(_time * 8.0) * 0.5 if dizzy > 0.0 else 0.0
+		visual.rotation.z = lerpf(visual.rotation.z, tilt, minf(delta * 8.0, 1.0))
 
 
 func _animate(delta: float) -> void:
@@ -262,6 +312,17 @@ func _animate(delta: float) -> void:
 			tube.scale.y = lerpf(tube.scale.y, length, minf(delta * 9.0, 1.0))
 			tube.rotation.x = lerpf(tube.rotation.x, (0.8 if own else 0.25) if out else 0.0, minf(delta * 9.0, 1.0))
 			tube.visible = out or tube.scale.y > 0.2
+	_stars.visible = dizzy > 0.0 and not (is_local and first_person)
+	var flying_now := not walking and stun <= 0.0
+	if flying_now and not _buzz.playing:
+		_buzz.play()
+	elif not flying_now and _buzz.playing:
+		_buzz.stop()
+	_buzz.pitch_scale = 0.8 + clampf(_moving / SPEED, 0.0, 1.0) * 0.5
+	if feeding == "suck" and not _slurp.playing:
+		_slurp.play()
+	elif feeding != "suck" and _slurp.playing:
+		_slurp.stop()
 	# the saliva pool: spreads while spitting, drawn back in while sucking
 	_puddle.visible = feeding != ""
 	if _puddle.visible:
@@ -279,8 +340,8 @@ func _update_camera(delta: float) -> void:
 	var arm := get_node("Arm") as SpringArm3D
 	arm.global_position = global_position + Vector3(0, 0.02 if first_person else 0.18, 0)
 	var bank := 0.0
-	if stun > 0.0 and first_person:
-		bank = sin(_time * 11.0) * 0.9
+	if (stun > 0.0 or dizzy > 0.0) and first_person:
+		bank = sin(_time * 11.0) * (0.9 if stun > 0.0 else 0.5)
 	arm.rotation = Vector3(pitch, yaw, lerpf(arm.rotation.z, bank, minf(delta * 8.0, 1.0)))
 	var fov := (92.0 if first_person else 74.0) + (0.0 if walking else velocity.length() * 1.6)
 	camera.fov = lerpf(camera.fov, fov, minf(delta * 4.0, 1.0))

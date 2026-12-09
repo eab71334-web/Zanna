@@ -23,6 +23,13 @@ var _mood: Label3D
 var _last_pos := Vector3.ZERO
 var _speed := 0.0
 var _shown := "walk"
+var searching := false
+var _shout: AudioStreamPlayer3D
+var _whack: AudioStreamPlayer3D
+
+const SIGHT_RANGE := 9.0
+const SIGHT_ANGLE := 1.05      # about 60 degrees to each side: nothing behind him
+const HEAR_RANGE := 5.0
 
 
 func _ready() -> void:
@@ -82,9 +89,21 @@ func _ready() -> void:
 	_mood.outline_size = 16
 	_mood.position.y = HEIGHT + 0.5
 	add_child(_mood)
+	_shout = _sound("res://assets/sfx/shout.mp3", 6.0)
+	_whack = _sound("res://assets/sfx/whack.mp3", 4.0)
 	swatter.global_position = rest_point()
 	_last_pos = position
 	_play("z_calm")
+
+
+func _sound(path: String, db: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = load(path)
+	p.volume_db = db
+	p.unit_size = 6.0
+	p.max_distance = 40.0
+	add_child(p)
+	return p
 
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -143,28 +162,55 @@ func _process(delta: float) -> void:
 		_handle.global_transform = Transform3D(Basis(x, y * dir.length(), x.cross(y)), from + dir * 0.5)
 
 
-func think(delta: float, flies: Array) -> void:
-	if flies.is_empty():
-		return
-	var target: Node3D = flies[0]
-	for f in flies:
-		if f.global_position.distance_to(global_position) < target.global_position.distance_to(global_position):
-			target = f
-	var flat := target.global_position - global_position
+func _turn_to(point: Vector3, speed: float, delta: float) -> void:
+	var flat := point - global_position
 	flat.y = 0
 	if flat.length() > 0.1:
-		rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), delta * 4.0)
+		rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), minf(delta * speed, 1.0))
+
+
+# He only sees what is in front of him. Behind him he can only hear a fly that is
+# buzzing close by, so he has to turn his head round before he can swat it.
+func think(delta: float, flies: Array) -> void:
 	timer -= delta
+	var fwd := -global_transform.basis.z
+	fwd.y = 0
+	fwd = fwd.normalized()
+	var seen: Node3D = null
+	var heard: Node3D = null
+	for f in flies:
+		var d: Vector3 = f.global_position - global_position
+		d.y = 0
+		var dist := d.length()
+		if dist < 0.05:
+			continue
+		if dist < SIGHT_RANGE and fwd.angle_to(d / dist) < SIGHT_ANGLE:
+			if seen == null or dist < (seen.global_position - global_position).length():
+				seen = f
+		elif dist < HEAR_RANGE and not f.walking:
+			if heard == null or dist < (heard.global_position - global_position).length():
+				heard = f
 	if state == "walk":
-		if flat.length() > 1.7:
-			position += flat.normalized() * (1.2 + anger * 1.8) * delta
-		_stay_in_room()
+		searching = seen == null
+		if seen != null:
+			_turn_to(seen.global_position, 4.0, delta)
+			var flat: Vector3 = seen.global_position - global_position
+			flat.y = 0
+			if flat.length() > 1.7:
+				position += flat.normalized() * (1.2 + anger * 1.8) * delta
+			_stay_in_room()
+			if timer <= 0.0 and flat.length() < 3.6 and seen.global_position.y < 5.8:
+				state = "windup"
+				timer = lerpf(1.1, 0.55, anger)
+				aim = seen.global_position
+		elif heard != null:
+			_turn_to(heard.global_position, 1.8, delta)      # turns his face towards the buzzing
+		else:
+			rotation.y += delta * 0.45                         # looks around the room
 		swatter.global_position = swatter.global_position.lerp(rest_point(), delta * 8.0)
-		if timer <= 0.0 and flat.length() < 3.6 and target.global_position.y < 5.8:
-			state = "windup"
-			timer = lerpf(1.1, 0.55, anger)
-			aim = target.global_position
 	elif state == "windup":
+		searching = false
+		_turn_to(aim, 4.0, delta)
 		swatter.global_position = swatter.global_position.lerp(aim + Vector3(0, 1.3, 0), delta * 8.0)
 		if timer <= 0.0:
 			state = "strike"
@@ -196,8 +242,17 @@ func show_state(new_state: String, point: Vector3, new_anger: float) -> void:
 	if new_state != _shown:
 		if new_state == "windup":
 			_play("z_swat", 0.75, true)
+			_shout.pitch_scale = randf_range(0.9, 1.1) - anger * 0.1
+			_shout.play()
+		elif new_state == "walk" and _shown == "strike":
+			_whack.global_position = swatter.global_position
+			_whack.play()
 		_shown = new_state
 	warning.visible = new_state != "walk"
 	warning.global_position = point
+	if searching and new_state == "walk":
+		_mood.text = "?"
+		_mood.modulate = Color(0.9, 0.9, 1.0)
+		return
 	_mood.text = "" if new_anger < 0.15 else ("!" if new_anger < 0.45 else ("!!" if new_anger < 0.75 else "!!!"))
 	_mood.modulate = Color(1.0, 0.8, 0.2).lerp(Color(1.0, 0.1, 0.05), new_anger)

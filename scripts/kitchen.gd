@@ -4,6 +4,9 @@ extends Node3D
 var breakables: Array[Node3D] = []
 var food_spots: Array = []      # [position, name]
 var _mats := {}
+var env: Environment
+var sun: DirectionalLight3D
+var lamps: Array[OmniLight3D] = []
 
 
 func _ready() -> void:
@@ -139,19 +142,20 @@ func ring(pos: Vector3, inner: float, outer: float, material: Material, parent: 
 # ---------- room ----------
 
 func _lights() -> void:
-	var env := WorldEnvironment.new()
+	var world_env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.5, 0.7, 0.95)
+	e.background_color = Color(0.55, 0.72, 0.92)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.85, 0.86, 0.95)
 	e.ambient_light_energy = 0.34
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 0.9
-	env.environment = e
-	add_child(env)
+	env = e
+	world_env.environment = e
+	add_child(world_env)
 	# afternoon sun through the room (ceiling casts no shadow so it can get in)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.light_color = Color(1.0, 0.93, 0.8)
 	sun.light_energy = 0.4
@@ -165,6 +169,7 @@ func _lights() -> void:
 		lamp.light_energy = spec[2]
 		lamp.omni_range = spec[3]
 		add_child(lamp)
+		lamps.append(lamp)
 
 
 func _room() -> void:
@@ -213,7 +218,7 @@ func _counter_run() -> void:
 		for z in [-5.45, -4.85]:
 			ring(Vector3(x, 2.22, z), 0.18, 0.26, mat(Color(0.16, 0.16, 0.17), 0.5, 0.6))
 	# pot with lid
-	cyl(Vector3(-0.1, 2.45, -5.45), 0.36, 0.45, mat(Color(0.7, 0.12, 0.1), 0.2, 0.3))
+	cyl(Vector3(-0.1, 2.45, -5.45), 0.36, 0.45, mat(Color(0.9, 0.7, 0.2), 0.2, 0.3))
 	cyl(Vector3(-0.1, 2.71, -5.45), 0.38, 0.06, steel)
 	ball(Vector3(-0.1, 2.8, -5.45), 0.07, black)
 	for x in [-0.52, 0.32]:
@@ -259,7 +264,7 @@ func _window(pos: Vector3) -> void:
 		rbox(pos + Vector3(0, y, 0.12), Vector3(3.15, 0.14, 0.18), frame)
 	for x in [-1.5, 0.0, 1.5]:
 		rbox(pos + Vector3(x, 0, 0.12), Vector3(0.12, 2.3, 0.14), frame)
-	var curtain := mat(Color(0.86, 0.3, 0.26), 0.95)
+	var curtain := mat(Color(0.86, 0.64, 0.2), 0.95)
 	for side in [-1.0, 1.0]:
 		for k in 4:
 			cyl(pos + Vector3(side * (1.58 + k * 0.13), 0.05, 0.24 + (k % 2) * 0.07), 0.1, 2.5, curtain)
@@ -290,7 +295,7 @@ func _table_and_chairs() -> void:
 	for spec in [[Vector3(-1.2, 0, 1.45), 0.0], [Vector3(1.4, 0, 1.55), -0.25], [Vector3(-3.1, 0, -0.5), -PI / 2]]:
 		_chair(spec[0], spec[1], wood)
 	# runner, plates, cutlery, glasses
-	rbox(Vector3(0, 1.8, -0.5), Vector3(1.0, 0.015, 2.52), mat(Color(0.72, 0.18, 0.16), 0.95), 0.005)
+	rbox(Vector3(0, 1.8, -0.5), Vector3(1.0, 0.015, 2.52), mat(Color(0.14, 0.34, 0.34), 0.95), 0.005)
 	var china := mat(Color(0.96, 0.96, 0.94), 0.12)
 	var steel := mat(Color(0.8, 0.82, 0.84), 0.2, 0.9)
 	for x in [-1.25, 1.2]:
