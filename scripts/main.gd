@@ -647,10 +647,12 @@ func _take_shots() -> void:
 	film.look_at(Vector3(0.0, 2.2, 2.6))
 	film.current = true
 	var shot := 0
-	for i in 150:
-		man.position.x += 3.0 / 60.0
+	for i in 90:
+		man.position.x += 3.0 * get_process_delta_time()
+		if man.position.x > 3.0:
+			man.position.x = -3.0
 		await get_tree().process_frame
-		if i in [70, 78, 86]:
+		if i in [50, 60, 70]:
 			shot += 1
 			await _snap("6_man_walk_%d" % shot)
 	get_tree().quit()
