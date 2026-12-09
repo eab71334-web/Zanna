@@ -273,10 +273,10 @@ func _process(delta: float) -> void:
 	_last_pos = position
 	_speed = lerpf(_speed, moved, minf(delta * 8.0, 1.0))
 	if _shown == "walk":
-		if _speed > 2.0:
-			_play("z_run", 0.9)
-		elif _speed > 0.25:
-			_play("z_walk", 1.2)
+		if _speed > 0.25:
+			# the captured walk covers about 3 units per second at normal speed:
+			# play it in step with how fast he really moves so his feet do not skate
+			_play("z_walk", clampf(_speed / 3.0, 0.4, 1.3))
 		else:
 			_play("z_calm")
 	# the swatter handle always reaches back to his hand
@@ -324,7 +324,7 @@ func think(delta: float, flies: Array) -> void:
 			var flat: Vector3 = seen.global_position - global_position
 			flat.y = 0
 			if flat.length() > 1.7:
-				position += flat.normalized() * (1.2 + anger * 1.8) * delta
+				position += flat.normalized() * (2.0 + anger * 1.2) * delta
 			_stay_in_room()
 			if timer <= 0.0 and flat.length() < 3.6 and seen.global_position.y < 5.8:
 				state = "windup"
