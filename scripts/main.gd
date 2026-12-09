@@ -638,19 +638,19 @@ func _take_shots() -> void:
 	cam.current = true
 	await _snap("5_feeding_side")
 	# the man walking: three frames of his stride, filmed from the side
-	man.position = Vector3(-2.0, 0, 4.2)
+	man.position = Vector3(-3.0, 0, 2.6)
 	man.rotation.y = -PI / 2
 	var film := Camera3D.new()
 	add_child(film)
-	film.fov = 50
-	film.position = Vector3(0.0, 2.6, 11.0)
-	film.look_at(Vector3(0.0, 2.2, 4.2))
+	film.fov = 80
+	film.position = Vector3(0.0, 2.6, 5.7)
+	film.look_at(Vector3(0.0, 2.2, 2.6))
 	film.current = true
 	var shot := 0
 	for i in 150:
 		man.position.x += 3.0 / 60.0
 		await get_tree().process_frame
-		if i in [60, 70, 80]:
+		if i in [70, 78, 86]:
 			shot += 1
 			await _snap("6_man_walk_%d" % shot)
 	get_tree().quit()
