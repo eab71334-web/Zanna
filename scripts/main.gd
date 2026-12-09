@@ -414,13 +414,14 @@ func _hazards(fly, delta: float) -> void:
 	if man.shown_state() == "vac" and fly.stun <= 0.0:
 		var to: Vector3 = man.aim - fly.global_position
 		var d := to.length()
-		if d < man.VAC_RADIUS:
+		var reach: float = man.VAC_RADIUS
+		if d < reach:
 			hazard_hint = "VACUUM! LAND ON A SURFACE OR FLY AWAY!"
 			if d < 0.5:
 				fly.swatted()
 				fly.velocity = -to.normalized() * 3.0
 			elif not fly.walking:
-				var k := 1.0 - d / man.VAC_RADIUS
+				var k: float = 1.0 - d / reach
 				fly.pull = to.normalized() * (0.05 + 0.5 * k)
 
 
