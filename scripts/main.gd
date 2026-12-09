@@ -33,6 +33,8 @@ var hint: Label
 var menu_camera: Camera3D
 var kitchen: Node3D
 var _was_broken: Array = []
+var gas := 0.0
+var hazard_hint := ""
 var _crash: AudioStream = load("res://assets/sfx/crash.mp3")
 
 
@@ -356,18 +358,21 @@ func _run_rules(delta: float) -> void:
 	var left: Array = foods.map(func(f): return f.left)
 	var broken: Array = breakables.map(func(b): return not b.visible)
 	_receive_world.rpc(man.position, man.rotation.y, man.swatter.global_position,
-		man.state, man.aim, man.anger, left, broken, score, damage, time_left)
+		man.state, man.aim, man.anger, left, broken, score, damage, time_left,
+		{"w": man.weapon, "cp": man.cloud_pos, "ca": man.cloud_age, "ms": man.missed, "s": man.searching})
 	if score >= GOAL:
-		_finish.rpc("YOU WIN! Damage to his house: $%d" % damage)
+		_finish.rpc("YOU WIN!\n" + _damage_report())
 	elif time_left <= 0.0:
-		_finish.rpc("TIME UP! Food %d/%d" % [score, GOAL])
+		_finish.rpc("TIME UP! Food %d/%d\n%s" % [score, GOAL, _damage_report()])
 
 
 func _on_swat(point: Vector3) -> void:
+	man.missed = true
 	for id in flies:
 		var fly = flies[id]
 		var pos: Vector3 = fly.global_position
 		if pos.distance_to(point) < man.RADIUS and fly.stun <= 0.0:
+			man.missed = false
 			if id == 1:
 				fly.swatted()
 			else:
@@ -376,7 +381,7 @@ func _on_swat(point: Vector3) -> void:
 	for b in breakables:
 		if b.visible and b.global_position.distance_to(point) < 1.3:
 			b.visible = false
-			damage += 150
+			damage += int(b.get_meta("price", 100))
 
 
 func _process(delta: float) -> void:
@@ -391,6 +396,42 @@ func _process(delta: float) -> void:
 	hud.text = "FOOD %d/%d    TIME %d    DAMAGE $%d" % [score, GOAL, int(ceil(time_left)), damage]
 	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		hud.text += "\nYour IP: " + _local_ip()
+
+
+# Bug spray cloud and vacuum cleaner affect your own fly (every phone decides for itself).
+func _hazards(fly, delta: float) -> void:
+	hazard_hint = ""
+	var in_gas: bool = man.cloud_age >= 0.0 and fly.global_position.distance_to(man.cloud_pos) < man.cloud_radius()
+	if in_gas:
+		gas += delta
+		fly.dizzy = maxf(fly.dizzy, 0.4)
+		hazard_hint = "POISON GAS! FLY OUT OF THE CLOUD!"
+		if gas > 1.6 and fly.stun <= 0.0:
+			fly.swatted()
+			gas = 0.0
+	else:
+		gas = maxf(gas - delta * 0.5, 0.0)
+	if man.shown_state() == "vac" and fly.stun <= 0.0:
+		var to: Vector3 = man.aim - fly.global_position
+		var d := to.length()
+		if d < man.VAC_RADIUS:
+			hazard_hint = "VACUUM! LAND ON A SURFACE OR FLY AWAY!"
+			if d < 0.5:
+				fly.swatted()
+				fly.velocity = -to.normalized() * 3.0
+			elif not fly.walking:
+				var k := 1.0 - d / man.VAC_RADIUS
+				fly.pull = to.normalized() * (0.05 + 0.5 * k)
+
+
+func _damage_report() -> String:
+	var parts: Array = []
+	for b in breakables:
+		if not b.visible:
+			parts.append("%s $%d" % [b.get_meta("title"), b.get_meta("price")])
+	if parts.is_empty():
+		return "He broke nothing. Total damage: $0"
+	return "HE BROKE HIS OWN HOUSE: " + ", ".join(parts) + "\nTotal damage: $%d" % damage
 
 
 # The angrier he is, the hotter and redder the room gets.
@@ -418,6 +459,21 @@ func _crash_sounds() -> void:
 			p.global_position = breakables[i].global_position
 			p.finished.connect(p.queue_free)
 			p.play()
+			man.say("broke")
+			var tag := Label3D.new()
+			tag.text = "-$%d" % int(breakables[i].get_meta("price", 100))
+			tag.font_size = 120
+			tag.outline_size = 24
+			tag.modulate = Color(1.0, 0.25, 0.2)
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			tag.no_depth_test = true
+			tag.pixel_size = 0.006
+			add_child(tag)
+			tag.global_position = breakables[i].global_position + Vector3(0, 0.6, 0)
+			var tw := create_tween()
+			tw.tween_property(tag, "global_position:y", tag.global_position.y + 2.0, 1.6)
+			tw.parallel().tween_property(tag, "modulate:a", 0.0, 1.6)
+			tw.tween_callback(tag.queue_free)
 		_was_broken[i] = gone
 
 
@@ -443,9 +499,9 @@ func _update_senses(delta: float) -> void:
 	if not flies.has(me):
 		return
 	var fly = flies[me]
-	hint.text = {"spit": "SPITTING SALIVA...", "suck": "SLURP! SUCKING UP FOOD", "": ""}[fly.feeding]
+	hint.text = hazard_hint if hazard_hint != "" else {"spit": "SPITTING SALIVA...", "suck": "SLURP! SUCKING UP FOOD", "": ""}[fly.feeding]
 	var danger := 0.0
-	if man.warning.visible and fly.global_position.distance_to(man.warning.global_position) < man.RADIUS * 1.8:
+	if man.warning.visible and fly.global_position.distance_to(man.warning.global_position) < man.effect_radius() * 1.8:
 		danger = 1.0
 	(eye.material as ShaderMaterial).set_shader_parameter("danger", danger)
 	# the red ball would fill your whole view from inside
@@ -470,9 +526,14 @@ func _receive_fly(pos: Vector3, yaw: float, walking: bool) -> void:
 @rpc("authority", "unreliable_ordered")
 func _receive_world(man_pos: Vector3, man_yaw: float, swatter: Vector3, state: String,
 		aim: Vector3, anger: float, left: Array, broken: Array, new_score: int,
-		new_damage: int, new_time: float) -> void:
+		new_damage: int, new_time: float, extra: Dictionary) -> void:
 	if not playing:
 		return
+	man.weapon = extra["w"]
+	man.cloud_pos = extra["cp"]
+	man.cloud_age = extra["ca"]
+	man.missed = extra["ms"]
+	man.searching = extra["s"]
 	man.position = man_pos
 	man.rotation.y = man_yaw
 	man.swatter.global_position = swatter
@@ -527,7 +588,13 @@ func _smoke_test() -> void:
 	fly.global_position = Vector3(0, 3, 2)
 	fly.walking = false
 	man.timer = 0.0
-	await _frames(600)
+	man.anger = 1.0
+	for i in 1500:
+		man.timer = minf(man.timer, 0.2)
+		fly.stun = 0.0
+		await get_tree().physics_frame
+	print("SMOKE weapons=", man.used.keys(), " broke=", breakables.filter(func(b): return not b.visible).size())
+	await _frames(100)
 	print("SMOKE ate=%s landed=%s walked=%.2f jumped=%s score=%d anger=%.2f" % [ate, landed, walked, jumped, score, man.anger])
 	get_tree().quit(0 if ate and landed and walked > 0.15 and jumped and man.anger > 0.0 else 1)
 

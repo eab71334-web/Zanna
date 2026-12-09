@@ -340,6 +340,9 @@ func _breakable(pos: Vector3, kind: String) -> void:
 		"glass":
 			cyl(Vector3(0, 0.24, 0), 0.13, 0.48, mat(Color(0.75, 0.9, 1.0, 0.35), 0.05, 0.2), node, 0.17)
 			cyl(Vector3(0, 0.13, 0), 0.12, 0.22, mat(Color(0.95, 0.6, 0.1, 0.8), 0.1), node, 0.135)
+		"tv":
+			rbox(Vector3(0, 0, 0), Vector3(0.12, 1.7, 2.9), mat(Color(0.04, 0.04, 0.05), 0.3, 0.4), 0.03, node)
+			rbox(Vector3(0.07, 0, 0), Vector3(0.02, 1.52, 2.72), mat(Color(0.08, 0.13, 0.2), 0.05, 0.6), 0.01, node)
 		"vase":
 			var blue := mat(Color(0.16, 0.3, 0.62), 0.12, 0.2)
 			ball(Vector3(0, 0.26, 0), 0.26, blue, node)
@@ -355,6 +358,9 @@ func _breakable(pos: Vector3, kind: String) -> void:
 			cyl(Vector3(0, 0.435, 0), 0.16, 0.012, mat(Color(0.22, 0.12, 0.06), 0.1), node)
 			var handle := ring(Vector3(0.22, 0.22, 0), 0.07, 0.11, enamel, node)
 			handle.rotation.x = PI / 2
+	var info: Array = {"glass": ["Glass", 25], "vase": ["Vase", 150], "mug": ["Mug", 15], "tv": ["TV", 900]}[kind]
+	node.set_meta("title", info[0])
+	node.set_meta("price", info[1])
 	breakables.append(node)
 
 
@@ -365,6 +371,7 @@ func _shelf_and_bin() -> void:
 		rbox(Vector3(-7.75, 3.2, z), Vector3(0.5, 0.45, 0.08), mat(Color(0.12, 0.12, 0.13), 0.3, 0.7))
 	_breakable(Vector3(-7.45, 3.57, -0.4), "vase")
 	_breakable(Vector3(-7.45, 3.57, 2.4), "mug")
+	_breakable(Vector3(-7.9, 6.0, 1.0), "tv")
 	for i in 3:
 		var z := 0.2 + i * 0.4
 		var book: Color = [Color(0.6, 0.15, 0.15), Color(0.15, 0.35, 0.25), Color(0.85, 0.65, 0.2)][i]

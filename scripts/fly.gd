@@ -23,6 +23,7 @@ var feeding := ""             # "", "spit", "suck"
 var target_pos := Vector3.ZERO
 var target_yaw := 0.0
 var first_person := false
+var pull := Vector3.ZERO      # vacuum suction, set every frame by the game
 var dizzy := 0.0              # after a fast crash into another fly
 var _bump_wait := 0.0
 var _buzz: AudioStreamPlayer3D
@@ -262,6 +263,7 @@ func _move(delta: float) -> void:
 		if not jump and velocity.y <= 0.05 and near > -INF and global_position.y - near < RADIUS + 0.05 and throttle < 0.6:
 			walking = true
 	jump = false
+	pull = Vector3.ZERO
 	visual.rotation.y = lerp_angle(visual.rotation.y, yaw, minf(delta * 12.0, 1.0))
 	if stun <= 0.0:
 		var tilt := sin(_time * 8.0) * 0.5 if dizzy > 0.0 else 0.0
