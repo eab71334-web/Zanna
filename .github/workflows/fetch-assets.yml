@@ -1,0 +1,32 @@
+name: Fetch generated assets
+on:
+  workflow_dispatch:
+    inputs:
+      list:
+        description: "lines of: path|url"
+        required: true
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        env:
+          LIST: ${{ inputs.list }}
+        run: |
+          mkdir -p fetched
+          echo "$LIST" | while IFS='|' read -r name url; do
+            [ -z "$name" ] && continue
+            curl -fsSL -o "fetched/$name" "$url" && echo "ok $name" || echo "FAILED $name"
+          done
+          ls -la fetched
+      - name: Push to branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git checkout -B fetched-assets
+          git add -f fetched
+          git commit -m "fetched assets" 
+          git push -f origin fetched-assets
