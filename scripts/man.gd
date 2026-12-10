@@ -17,6 +17,7 @@ var swatter: Node3D
 var warning: MeshInstance3D
 var _anim: AnimationPlayer
 var _skeleton: Skeleton3D
+var arm := preload("res://scripts/arm_spread.gd").new()
 var _hand := -1
 var _handle: MeshInstance3D
 var _mood: Label3D
@@ -65,6 +66,7 @@ func _ready() -> void:
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
 	if skeletons.size() > 0:
 		_skeleton = skeletons[0]
+		_skeleton.add_child(arm)
 		for i in _skeleton.get_bone_count():
 			var n := _skeleton.get_bone_name(i)
 			if n.begins_with("wrist") and n.ends_with("R"):

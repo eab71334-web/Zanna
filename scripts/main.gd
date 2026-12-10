@@ -655,6 +655,19 @@ func _take_shots() -> void:
 		if i in [50, 60, 70]:
 			shot += 1
 			await _snap("6_man_walk_%d" % shot)
+	man.set_process(false)
+	man.position = Vector3(0.0, 0, 2.6)
+	man.rotation.y = -PI / 2
+	var n := 0
+	for a in [0.0, 0.45, -0.45]:
+		n += 1
+		man.arm.angle = a
+		man._anim.play("z_wstride")
+		man._anim.seek(0.45, true)
+		man._anim.pause()
+		for k in 25:
+			await get_tree().process_frame
+		await _snap("8_%d_arm" % n)
 	get_tree().quit()
 
 
