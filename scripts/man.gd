@@ -276,7 +276,7 @@ func _process(delta: float) -> void:
 		if _speed > 0.25:
 			# the captured walk covers about 3 units per second at normal speed:
 			# play it in step with how fast he really moves so his feet do not skate
-			_play("z_walk", clampf(_speed / 3.0, 0.4, 1.3))
+			_play("z_wstride", clampf(_speed / 3.6, 0.45, 1.2))
 		else:
 			_play("z_calm")
 	# the swatter handle always reaches back to his hand
