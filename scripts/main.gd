@@ -655,6 +655,18 @@ func _take_shots() -> void:
 		if i in [50, 60, 70]:
 			shot += 1
 			await _snap("6_man_walk_%d" % shot)
+	man.set_process(false)
+	man.position = Vector3(0.0, 0, 2.6)
+	man.rotation.y = -PI / 2
+	var n := 0
+	for clip in ["z_walk", "z_wcool", "z_wclumsy", "z_wlavish", "z_wstride", "z_wnormal"]:
+		n += 1
+		man._anim.play(clip)
+		man._anim.seek(0.45, true)
+		man._anim.pause()
+		for i in 25:
+			await get_tree().process_frame
+		await _snap("7_%d_%s" % [n, clip])
 	get_tree().quit()
 
 
