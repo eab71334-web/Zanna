@@ -8,6 +8,8 @@ var throttle := 0.0
 var look_delta := Vector2.ZERO
 var view_pressed := false
 var jump_pressed := false
+var dash_pressed := false
+var dash_ready := true
 var landed := false:
 	set(value):
 		if value != landed:
@@ -95,6 +97,8 @@ func _draw() -> void:
 	var buttons := [[_view_center(), "VIEW", 62]]
 	if landed:
 		buttons.append([_jump_center(), "JUMP", 85])
+	elif dash_ready:
+		buttons.append([_jump_center(), "DASH", 85])
 	for b in buttons:
 		draw_circle(b[0], b[2], Color(0, 0, 0, 0.35))
 		draw_string(font, b[0] + Vector2(-b[2], 10), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[2] * 2, 28)

@@ -8,6 +8,9 @@ const ACCEL := 7.0
 const RADIUS := 0.13
 const MODEL_SCALE := 0.34
 const SPIT_TIME := 0.9        # saliva first, then sucking
+const Cosmetics := preload("res://scripts/cosmetics.gd")
+const DASH_TIME := 0.5
+const DASH_COOLDOWN := 6.0
 
 var is_local := false
 var color := Color(0.2, 0.7, 1.0)
@@ -26,6 +29,20 @@ var first_person := false
 var pull := Vector3.ZERO      # vacuum suction, set every frame by the game
 var dizzy := 0.0              # after a fast crash into another fly
 var _bump_wait := 0.0
+var dash := 0.0
+var dash_cool := 0.0
+var shake := 0.0
+var hat_id := "":
+	set(value):
+		hat_id = value
+		_refresh_hat()
+var squashed := false:
+	set(value):
+		if value and not squashed:
+			_splat()
+		squashed = value
+var _hat: Node3D
+var _sparks: CPUParticles3D
 var _buzz: AudioStreamPlayer3D
 var _slurp: AudioStreamPlayer3D
 var _stars: Label3D
@@ -64,6 +81,28 @@ func _ready() -> void:
 	marker.visible = not is_local
 	add_child(marker)
 	_build_puddle()
+	_sparks = CPUParticles3D.new()
+	var dot := SphereMesh.new()
+	dot.radius = 0.008
+	dot.height = 0.016
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(1.0, 0.9, 0.3)
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.8, 0.2)
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dot.material = glow
+	_sparks.mesh = dot
+	_sparks.amount = 14
+	_sparks.lifetime = 0.55
+	_sparks.direction = Vector3(0, 1, 0)
+	_sparks.spread = 70.0
+	_sparks.initial_velocity_min = 0.25
+	_sparks.initial_velocity_max = 0.55
+	_sparks.gravity = Vector3(0, -0.8, 0)
+	_sparks.emitting = false
+	_sparks.position = Vector3(0, 0.05, -0.12)
+	add_child(_sparks)
+	_refresh_hat()
 	add_to_group("flies")
 	_buzz = _sound("res://assets/sfx/buzz.mp3", -10.0)
 	_slurp = _sound("res://assets/sfx/slurp.mp3", -4.0)
@@ -135,6 +174,61 @@ func _check_bump(delta: float) -> void:
 			return
 
 
+func _refresh_hat() -> void:
+	if visual == null:
+		return
+	if _hat:
+		_hat.queue_free()
+		_hat = null
+	if hat_id != "":
+		_hat = Cosmetics.make(hat_id)
+		visual.add_child(_hat)
+
+
+func start_dash() -> bool:
+	if dash_cool > 0.0 or walking or stun > 0.0:
+		return false
+	dash = DASH_TIME
+	dash_cool = DASH_COOLDOWN
+	return true
+
+
+# A flat dark smear where a fly was squashed.
+func _splat() -> void:
+	var holder := get_parent()
+	if holder == null:
+		return
+	var smear := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.2
+	disc.bottom_radius = 0.2
+	disc.height = 0.003
+	smear.mesh = disc
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.38, 0.05, 0.04)
+	wet.roughness = 0.12
+	smear.material_override = wet
+	for i in 6:
+		var drop := MeshInstance3D.new()
+		var dm := CylinderMesh.new()
+		var r := randf_range(0.02, 0.05)
+		dm.top_radius = r
+		dm.bottom_radius = r
+		dm.height = 0.003
+		drop.mesh = dm
+		drop.material_override = wet
+		var a := randf() * TAU
+		drop.position = Vector3(cos(a), 0, sin(a)) * randf_range(0.2, 0.34)
+		smear.add_child(drop)
+	smear.top_level = true
+	add_child(smear)
+	smear.global_position = Vector3(global_position.x, global_position.y - RADIUS + 0.004, global_position.z)
+	var tw := create_tween()
+	tw.tween_interval(6.0)
+	tw.tween_property(smear, "scale", Vector3(0.01, 1, 0.01), 1.0)
+	tw.tween_callback(smear.queue_free)
+
+
 func _make_model(parent: Node3D) -> Dictionary:
 	var model := (load("res://assets/fly_game.glb") as PackedScene).instantiate() as Node3D
 	model.scale = Vector3.ONE * MODEL_SCALE
@@ -192,8 +286,10 @@ func set_first_person(on: bool) -> void:
 
 
 func swatted() -> void:
+	squashed = walking          # hit while standing on a surface: flat as a pancake
 	stun = 2.0
 	walking = false
+	dash = 0.0
 
 
 # Called every frame by the game: over_food is true when food is within reach.
@@ -233,13 +329,19 @@ func _physics_process(delta: float) -> void:
 
 
 func _move(delta: float) -> void:
+	dash_cool = maxf(dash_cool - delta, 0.0)
 	var heading := Vector3.FORWARD.rotated(Vector3.UP, yaw)
 	if stun > 0.0:
 		stun -= delta
 		walking = false
-		velocity = velocity.lerp(Vector3(0, -3.0, 0), minf(delta * ACCEL, 1.0))
-		visual.rotation.z += delta * 14.0
-		move_and_slide()
+		if squashed:
+			velocity = Vector3.ZERO
+		else:
+			velocity = velocity.lerp(Vector3(0, -3.0, 0), minf(delta * ACCEL, 1.0))
+			visual.rotation.z += delta * 14.0
+			move_and_slide()
+		if stun <= 0.0:
+			squashed = false
 	elif walking:
 		var ground := _ground_below(0.55)
 		var take_off := jump or (pitch > 0.4 and throttle > 0.3)
@@ -315,6 +417,9 @@ func _animate(delta: float) -> void:
 			tube.rotation.x = lerpf(tube.rotation.x, (0.8 if own else 0.25) if out else 0.0, minf(delta * 9.0, 1.0))
 			tube.visible = out or tube.scale.y > 0.2
 	_stars.visible = dizzy > 0.0 and not (is_local and first_person)
+	var flat := Vector3(1.9, 0.06, 1.9) if squashed else Vector3.ONE
+	visual.scale = visual.scale.lerp(flat, minf(delta * 30.0, 1.0))
+	_sparks.emitting = feeding == "suck"
 	var flying_now := not walking and stun <= 0.0
 	if flying_now and not _buzz.playing:
 		_buzz.play()
@@ -341,6 +446,9 @@ func _animate(delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	var arm := get_node("Arm") as SpringArm3D
 	arm.global_position = global_position + Vector3(0, 0.02 if first_person else 0.18, 0)
+	shake = maxf(shake - delta * 2.0, 0.0)
+	camera.h_offset = randf_range(-1.0, 1.0) * shake * 0.012
+	camera.v_offset = randf_range(-1.0, 1.0) * shake * 0.012
 	var bank := 0.0
 	if (stun > 0.0 or dizzy > 0.0) and first_person:
 		bank = sin(_time * 11.0) * (0.9 if stun > 0.0 else 0.5)

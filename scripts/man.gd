@@ -2,6 +2,7 @@ extends Node3D
 # The angry man (made with Sabak Engine: measured body + motion capture).
 # Runs on the host only; clients receive his position and the swatter.
 
+signal thump(point: Vector3)
 signal swat_hit(point: Vector3)
 
 const RADIUS := 0.7
@@ -408,6 +409,7 @@ func show_state(new_state: String, point: Vector3, new_anger: float) -> void:
 			if weapon == "swat":
 				_whack.global_position = swatter.global_position
 				_whack.play()
+				thump.emit(point)
 				if missed and randf() < 0.7:
 					say("miss")
 			elif weapon == "spray":

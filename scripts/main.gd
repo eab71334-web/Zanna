@@ -5,6 +5,8 @@ const Kitchen := preload("res://scripts/kitchen.gd")
 const Fly := preload("res://scripts/fly.gd")
 const Man := preload("res://scripts/man.gd")
 const TouchUI := preload("res://scripts/touch_ui.gd")
+const Cosmetics := preload("res://scripts/cosmetics.gd")
+const SAVE := "user://zanna.cfg"
 
 const PORT := 24565
 const ROUND_TIME := 150.0
@@ -34,11 +36,19 @@ var menu_camera: Camera3D
 var kitchen: Node3D
 var _was_broken: Array = []
 var gas := 0.0
+var coins := 0
+var owned: Array = []
+var hat := ""
+var coins_label: Label
+var hat_button: Button
+var shop: Control
+var shop_box: VBoxContainer
 var hazard_hint := ""
 var _crash: AudioStream = load("res://assets/sfx/crash.mp3")
 
 
 func _ready() -> void:
+	_load_save()
 	_build_world()
 	_build_ui()
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -64,6 +74,7 @@ func _build_world() -> void:
 	man.position = MAN_START
 	add_child(man)
 	man.swat_hit.connect(_on_swat)
+	man.thump.connect(_on_thump)
 	menu_camera = Camera3D.new()
 	add_child(menu_camera)
 	menu_camera.position = Vector3(-3.8, 3.9, 4.6)
@@ -178,35 +189,174 @@ func _build_ui() -> void:
 	hint.add_theme_color_override("font_outline_color", Color.BLACK)
 	layer.add_child(hint)
 
-	menu = CenterContainer.new()
+	menu = Control.new()
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
-	var panel := PanelContainer.new()
-	menu.add_child(panel)
+	var back := ColorRect.new()
+	back.color = Color(0.06, 0.12, 0.14)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(back)
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", 30)
+	menu.add_child(row)
+	var cover := TextureRect.new()
+	cover.texture = load("res://assets/cover.png")
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cover.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cover.size_flags_stretch_ratio = 1.1
+	row.add_child(cover)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_right", 40)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 20)
+	row.add_child(margin)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(520, 0)
-	box.add_theme_constant_override("separation", 16)
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = "ZANNA"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 80)
-	box.add_child(title)
-	_button(box, "PLAY SOLO", _start_solo)
-	_button(box, "HOST (same Wi-Fi)", _host)
+	box.add_theme_constant_override("separation", 12)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	margin.add_child(box)
+	var play := Button.new()
+	play.text = "PLAY"
+	play.custom_minimum_size.y = 120
+	play.add_theme_font_size_override("font_size", 56)
+	var yellow := StyleBoxFlat.new()
+	yellow.bg_color = Color(1.0, 0.8, 0.1)
+	yellow.set_corner_radius_all(24)
+	play.add_theme_stylebox_override("normal", yellow)
+	play.add_theme_stylebox_override("hover", yellow)
+	play.add_theme_stylebox_override("pressed", yellow)
+	play.add_theme_color_override("font_color", Color(0.15, 0.08, 0.0))
+	play.add_theme_color_override("font_hover_color", Color(0.15, 0.08, 0.0))
+	play.add_theme_color_override("font_pressed_color", Color(0.15, 0.08, 0.0))
+	play.pressed.connect(_start_solo)
+	box.add_child(play)
+	coins_label = Label.new()
+	coins_label.add_theme_font_size_override("font_size", 30)
+	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(coins_label)
+	hat_button = Button.new()
+	hat_button.custom_minimum_size.y = 64
+	hat_button.add_theme_font_size_override("font_size", 26)
+	hat_button.pressed.connect(_cycle_hat)
+	box.add_child(hat_button)
+	var shop_open := Button.new()
+	shop_open.text = "SHOP"
+	shop_open.custom_minimum_size.y = 64
+	shop_open.add_theme_font_size_override("font_size", 26)
+	shop_open.pressed.connect(func(): _build_shop(); shop.visible = true)
+	box.add_child(shop_open)
+	var mp := HBoxContainer.new()
+	mp.add_theme_constant_override("separation", 10)
+	box.add_child(mp)
+	var host := Button.new()
+	host.text = "HOST"
+	host.custom_minimum_size.y = 64
+	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.add_theme_font_size_override("font_size", 24)
+	host.pressed.connect(_host)
+	mp.add_child(host)
+	var join := Button.new()
+	join.text = "JOIN"
+	join.custom_minimum_size.y = 64
+	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join.add_theme_font_size_override("font_size", 24)
+	join.pressed.connect(_join)
+	mp.add_child(join)
 	ip_edit = LineEdit.new()
-	ip_edit.placeholder_text = "Host IP, e.g. 192.168.1.5"
-	ip_edit.custom_minimum_size.y = 60
+	ip_edit.placeholder_text = "Host IP (same Wi-Fi), e.g. 192.168.1.5"
+	ip_edit.custom_minimum_size.y = 56
 	box.add_child(ip_edit)
-	_button(box, "JOIN", _join)
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(status)
 	var credit := Label.new()
-	credit.text = "Fly model: Lukas Hahn Graphics (CC BY 4.0), modified"
+	credit.text = "Fly model: Lukas Hahn Graphics (CC BY 4.0), modified. Sounds and cover: ElevenLabs"
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	credit.add_theme_font_size_override("font_size", 18)
+	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	credit.add_theme_font_size_override("font_size", 16)
 	box.add_child(credit)
+	# shop screen
+	shop = ColorRect.new()
+	(shop as ColorRect).color = Color(0.06, 0.12, 0.14, 0.97)
+	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop.visible = false
+	menu.add_child(shop)
+	var shop_center := CenterContainer.new()
+	shop_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop.add_child(shop_center)
+	shop_box = VBoxContainer.new()
+	shop_box.custom_minimum_size.x = 700
+	shop_box.add_theme_constant_override("separation", 10)
+	shop_center.add_child(shop_box)
+	_refresh_menu()
+
+
+func _load_save() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE) == OK:
+		coins = int(cfg.get_value("game", "coins", 0))
+		owned = cfg.get_value("game", "owned", [])
+		hat = str(cfg.get_value("game", "hat", ""))
+
+
+func _write_save() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "coins", coins)
+	cfg.set_value("game", "owned", owned)
+	cfg.set_value("game", "hat", hat)
+	cfg.save(SAVE)
+
+
+func _refresh_menu() -> void:
+	coins_label.text = "COINS: %d" % coins
+	hat_button.text = "WEARING: %s   (tap to change)" % Cosmetics.title(hat)
+
+
+func _cycle_hat() -> void:
+	var choices: Array = [""] + owned
+	hat = choices[(choices.find(hat) + 1) % choices.size()]
+	_write_save()
+	_refresh_menu()
+
+
+func _build_shop() -> void:
+	for c in shop_box.get_children():
+		c.queue_free()
+	var title := Label.new()
+	title.text = "SHOP     COINS: %d" % coins
+	title.add_theme_font_size_override("font_size", 44)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_box.add_child(title)
+	for item in Cosmetics.ITEMS:
+		var b := Button.new()
+		b.custom_minimum_size.y = 66
+		b.add_theme_font_size_override("font_size", 28)
+		if item.id in owned:
+			b.text = "%s   (owned - tap to wear)" % item.name
+			b.pressed.connect(func(): hat = item.id; _write_save(); _refresh_menu(); _build_shop())
+		else:
+			b.text = "%s   -   %d coins" % [item.name, item.price]
+			b.disabled = coins < item.price
+			b.pressed.connect(func():
+				coins -= item.price
+				owned.append(item.id)
+				hat = item.id
+				_write_save()
+				_refresh_menu()
+				_build_shop())
+		shop_box.add_child(b)
+	var close := Button.new()
+	close.text = "BACK"
+	close.custom_minimum_size.y = 72
+	close.add_theme_font_size_override("font_size", 30)
+	close.pressed.connect(func(): shop.visible = false)
+	shop_box.add_child(close)
+	var note := Label.new()
+	note.text = "Earn coins by eating and by making him break his house."
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_box.add_child(note)
 
 
 func _button(parent: Node, text: String, action: Callable) -> void:
@@ -288,6 +438,7 @@ func _back_to_menu(message: String) -> void:
 	eye.visible = false
 	hint.text = ""
 	menu.visible = true
+	_refresh_menu()
 	menu_camera.current = true
 	status.text = message
 	hud.text = ""
@@ -300,6 +451,8 @@ func _spawn(id: int) -> void:
 	var index := flies.size() % COLORS.size()
 	fly.color = COLORS[index]
 	fly.is_local = id == multiplayer.get_unique_id()
+	if fly.is_local:
+		fly.hat_id = hat
 	fly.position = Vector3(-1.5 + index, 3.5, 3.5)
 	add_child(fly)
 	flies[id] = fly
@@ -334,12 +487,16 @@ func _physics_process(delta: float) -> void:
 		fly.look(touch.look_delta + Vector2(turn * 7.0, 0))
 		touch.look_delta = Vector2.ZERO
 		touch.landed = fly.walking
+		touch.dash_ready = fly.dash_cool <= 0.0
+		if touch.dash_pressed or Input.is_physical_key_pressed(KEY_SHIFT):
+			touch.dash_pressed = false
+			fly.start_dash()
 		if touch.view_pressed or Input.is_action_just_pressed("ui_focus_next"):
 			touch.view_pressed = false
 			fly.set_first_person(not fly.first_person)
 			eye.visible = fly.first_person
 		if multiplayer.get_peers().size() > 0:
-			_receive_fly.rpc(fly.position, fly.yaw, fly.walking)
+			_receive_fly.rpc(fly.position, fly.yaw, fly.walking, {"sq": fly.squashed, "hat": fly.hat_id})
 	if multiplayer.is_server():
 		_run_rules(delta)
 
@@ -425,6 +582,36 @@ func _hazards(fly, delta: float) -> void:
 				fly.pull = to.normalized() * (0.05 + 0.5 * k)
 
 
+func _dust(at: Vector3) -> void:
+	var puff := CPUParticles3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.09
+	ball.height = 0.18
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.78, 0.74, 0.68, 0.7)
+	grey.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	grey.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ball.material = grey
+	puff.mesh = ball
+	puff.amount = 36
+	puff.lifetime = 1.1
+	puff.one_shot = true
+	puff.explosiveness = 1.0
+	puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	puff.emission_sphere_radius = 0.3
+	puff.direction = Vector3(0, 1, 0)
+	puff.spread = 180.0
+	puff.initial_velocity_min = 1.0
+	puff.initial_velocity_max = 3.0
+	puff.gravity = Vector3(0, -3.0, 0)
+	puff.scale_amount_min = 0.5
+	puff.scale_amount_max = 1.8
+	add_child(puff)
+	puff.global_position = at
+	puff.emitting = true
+	puff.finished.connect(puff.queue_free)
+
+
 func _damage_report() -> String:
 	var parts: Array = []
 	for b in breakables:
@@ -461,6 +648,7 @@ func _crash_sounds() -> void:
 			p.finished.connect(p.queue_free)
 			p.play()
 			man.say("broke")
+			_dust(breakables[i].global_position)
 			var tag := Label3D.new()
 			tag.text = "-$%d" % int(breakables[i].get_meta("price", 100))
 			tag.font_size = 120
@@ -509,10 +697,17 @@ func _update_senses(delta: float) -> void:
 	man.warning.transparency = 0.7 if fly.first_person and danger > 0.0 else 0.0
 
 
+func _on_thump(point: Vector3) -> void:
+	var me := multiplayer.get_unique_id()
+	if flies.has(me):
+		var d: float = flies[me].global_position.distance_to(point)
+		flies[me].shake = maxf(flies[me].shake, clampf(1.6 - d / 5.0, 0.0, 1.5))
+
+
 # ---------- network ----------
 
 @rpc("any_peer", "unreliable_ordered")
-func _receive_fly(pos: Vector3, yaw: float, walking: bool) -> void:
+func _receive_fly(pos: Vector3, yaw: float, walking: bool, extra: Dictionary) -> void:
 	if not playing:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -520,6 +715,9 @@ func _receive_fly(pos: Vector3, yaw: float, walking: bool) -> void:
 	flies[id].target_pos = pos
 	flies[id].target_yaw = yaw
 	flies[id].walking = walking
+	flies[id].squashed = extra["sq"]
+	if flies[id].hat_id != extra["hat"]:
+		flies[id].hat_id = extra["hat"]
 	if multiplayer.is_server():
 		flies[id].position = pos
 
@@ -558,6 +756,11 @@ func _swatted() -> void:
 @rpc("authority", "call_local", "reliable")
 func _finish(message: String) -> void:
 	playing = false
+	var earned := int(score / 2.0) + int(damage / 100.0)
+	coins += earned
+	_write_save()
+	_refresh_menu()
+	message += "\n+%d coins" % earned
 	hud.text = message
 	await get_tree().create_timer(4.0).timeout
 	_back_to_menu(message)
@@ -637,6 +840,16 @@ func _take_shots() -> void:
 	cam.look_at(fly.global_position)
 	cam.current = true
 	await _snap("5_feeding_side")
+	for item in Cosmetics.ITEMS:
+		fly.hat_id = item.id
+		await _snap("9_hat_" + item.id)
+	fly.hat_id = ""
+	fly.stun = 1000.0
+	fly.walking = true
+	fly.swatted()
+	cam.position = fly.global_position + Vector3(0.35, 0.3, -0.2)
+	cam.look_at(fly.global_position)
+	await _snap("9_squash")
 	# the man walking: three frames of his stride, filmed from the side
 	man.position = Vector3(-3.0, 0, 2.6)
 	man.rotation.y = -PI / 2
