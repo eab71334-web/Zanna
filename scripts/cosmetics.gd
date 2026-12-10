@@ -89,7 +89,7 @@ static func make(id: String) -> Node3D:
 		"shades":
 			var black := _mat(Color(0.02, 0.02, 0.03), 0.1, 0.3)
 			for s in [-1.0, 1.0]:
-				var lens := _cyl(root, Vector3(s * 0.048, -0.012, -0.02), 0.03, 0.03, 0.008, black)
+				var lens := _cyl(root, Vector3(s * 0.05, -0.012, -0.02), 0.021, 0.021, 0.008, black)
 				lens.rotation.z = PI / 2
 		"mustache":
 			var dark := _mat(Color(0.08, 0.05, 0.03), 0.9)
