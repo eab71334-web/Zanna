@@ -41,6 +41,8 @@ var squashed := false:
 		if value and not squashed:
 			_splat()
 		squashed = value
+		if visual:
+			visual.scale = Vector3(1.9, 0.06, 1.9) if value else Vector3.ONE
 var _hat: Node3D
 var _sparks: CPUParticles3D
 var _buzz: AudioStreamPlayer3D
@@ -83,8 +85,8 @@ func _ready() -> void:
 	_build_puddle()
 	_sparks = CPUParticles3D.new()
 	var dot := SphereMesh.new()
-	dot.radius = 0.008
-	dot.height = 0.016
+	dot.radius = 0.005
+	dot.height = 0.01
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color(1.0, 0.9, 0.3)
 	glow.emission_enabled = true

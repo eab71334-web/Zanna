@@ -11,7 +11,7 @@ const ITEMS := [
 ]
 
 # where the head is, in the fly's own space (it faces -Z)
-const HEAD := Vector3(0, 0.07, -0.11)
+const HEAD := Vector3(0, 0.015, -0.13)
 
 
 static func title(id: String) -> String:
