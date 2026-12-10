@@ -1,7 +1,7 @@
 extends SkeletonModifier3D
 # Swings the upper arms a little away from the body, so the hands do not sink into his big belly.
 
-var angle := 0.4
+var angle := 0.45
 var _bones: Array[int] = []
 
 
