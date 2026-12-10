@@ -844,9 +844,9 @@ func _take_shots() -> void:
 		fly.hat_id = item.id
 		await _snap("9_hat_" + item.id)
 	fly.hat_id = ""
-	fly.stun = 1000.0
 	fly.walking = true
 	fly.swatted()
+	fly.stun = 1000.0
 	cam.position = fly.global_position + Vector3(0.35, 0.3, -0.2)
 	cam.look_at(fly.global_position)
 	await _snap("9_squash")

@@ -89,18 +89,17 @@ static func make(id: String) -> Node3D:
 		"shades":
 			var black := _mat(Color(0.02, 0.02, 0.03), 0.1, 0.3)
 			for s in [-1.0, 1.0]:
-				var lens := _cyl(root, Vector3(s * 0.03, 0.005, -0.045), 0.026, 0.026, 0.008, black)
-				lens.rotation.x = PI / 2
-			_box(root, Vector3(0, 0.012, -0.05), Vector3(0.05, 0.008, 0.008), black)
+				var lens := _cyl(root, Vector3(s * 0.048, -0.012, -0.02), 0.03, 0.03, 0.008, black)
+				lens.rotation.z = PI / 2
 		"mustache":
 			var dark := _mat(Color(0.08, 0.05, 0.03), 0.9)
 			for s in [-1.0, 1.0]:
-				var half := _ball(root, Vector3(s * 0.022, -0.035, -0.07), 0.024, dark)
+				var half := _ball(root, Vector3(s * 0.018, -0.032, -0.045), 0.02, dark)
 				half.scale = Vector3(1.5, 0.45, 0.6)
 				half.rotation.z = -s * 0.35
 		"cape":
 			var red := _mat(Color(0.85, 0.08, 0.1), 0.5)
 			red.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var cape := _box(root, Vector3(0, -0.07, 0.17), Vector3(0.14, 0.004, 0.22), red)
-			cape.rotation.x = 0.25
+			var cape := _box(root, Vector3(0, -0.02, 0.2), Vector3(0.2, 0.004, 0.3), red)
+			cape.rotation.x = 0.2
 	return root
