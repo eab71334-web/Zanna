@@ -348,7 +348,7 @@ func _split_leg(leg: MeshInstance3D) -> void:
 				st.set_uv(uvs[vi])
 			var along := axis.dot(verts[vi])
 			var radial := verts[vi] - axis * along
-			var fat := lerpf(2.2, 0.95, clampf(along / reach, 0.0, 1.0))   # thick thigh, thin foot
+			var fat := lerpf(1.4, 0.95, clampf(along / reach, 0.0, 1.0))   # thick thigh, thin foot
 			st.add_vertex(axis * along + radial * fat - shift)
 	leg.mesh = upper.commit()
 	var shin := MeshInstance3D.new()
@@ -362,12 +362,12 @@ func _split_leg(leg: MeshInstance3D) -> void:
 	# tiny claws and a foot pad at the tip
 	var dark: Material = (material.duplicate() as BaseMaterial3D) if material is BaseMaterial3D else StandardMaterial3D.new()
 	if dark is BaseMaterial3D:
-		(dark as BaseMaterial3D).albedo_color = Color(0.12, 0.08, 0.05)
+		(dark as BaseMaterial3D).albedo_color = Color(0.3, 0.18, 0.08)
 		(dark as BaseMaterial3D).albedo_texture = null
 	var pad := MeshInstance3D.new()
 	var ball := SphereMesh.new()
-	ball.radius = 0.014
-	ball.height = 0.028
+	ball.radius = 0.008
+	ball.height = 0.016
 	pad.mesh = ball
 	pad.material_override = dark
 	pad.position = tip - knee
@@ -378,13 +378,13 @@ func _split_leg(leg: MeshInstance3D) -> void:
 		var claw := MeshInstance3D.new()
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.0
-		cone.bottom_radius = 0.008
-		cone.height = 0.06
+		cone.bottom_radius = 0.004
+		cone.height = 0.035
 		claw.mesh = cone
 		claw.material_override = dark
 		var dir: Vector3 = (axis + Vector3.DOWN * 0.6 + side_axis * 0.3 * sign_).normalized()
 		claw.basis = Basis(Quaternion(Vector3.UP, dir))
-		claw.position = tip - knee + dir * 0.025
+		claw.position = tip - knee + dir * 0.012
 		shin.add_child(claw)
 	leg.set_meta("shin", shin)
 	leg.set_meta("bend", bend)
