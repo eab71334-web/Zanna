@@ -288,6 +288,9 @@ func _make_model(parent: Node3D) -> Dictionary:
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		parts[String(node.name)] = node
 		_rest[String(node.name)] = (node as Node3D).position
+	for name_ in parts:
+		if String(name_).begins_with("leg_"):
+			_split_leg(parts[name_] as MeshInstance3D)
 	# a hint of the player's colour on the body so friends can tell each other apart
 	if parts.has("body"):
 		var body := parts["body"] as MeshInstance3D
@@ -301,6 +304,59 @@ func _make_model(parent: Node3D) -> Dictionary:
 				tinted.rim = 0.4
 				body.set_surface_override_material(i, tinted)
 	return parts
+
+
+# Each leg is one rigid mesh: cut it in two at the middle so it can bend at a knee.
+func _split_leg(leg: MeshInstance3D) -> void:
+	var mesh := leg.mesh as ArrayMesh
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var order: PackedInt32Array = PackedInt32Array()
+	if arrays[Mesh.ARRAY_INDEX] != null and (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+		order = arrays[Mesh.ARRAY_INDEX]
+	else:
+		for i in verts.size():
+			order.append(i)
+	var tip := Vector3.ZERO
+	for v in verts:
+		if v.length() > tip.length():
+			tip = v
+	var axis := tip.normalized()
+	var knee := tip * 0.5
+	var material := leg.get_active_material(0)
+	var upper := SurfaceTool.new()
+	var lower := SurfaceTool.new()
+	upper.begin(Mesh.PRIMITIVE_TRIANGLES)
+	lower.begin(Mesh.PRIMITIVE_TRIANGLES)
+	upper.set_material(material)
+	lower.set_material(material)
+	for t in range(0, order.size() - 2, 3):
+		var centre := (verts[order[t]] + verts[order[t + 1]] + verts[order[t + 2]]) / 3.0
+		var low := axis.dot(centre) > axis.dot(knee)
+		var st := lower if low else upper
+		var shift := knee if low else Vector3.ZERO
+		for k in 3:
+			var vi := order[t + k]
+			if vi < norms.size():
+				st.set_normal(norms[vi])
+			if vi < uvs.size():
+				st.set_uv(uvs[vi])
+			st.add_vertex(verts[vi] - shift)
+	leg.mesh = upper.commit()
+	var shin := MeshInstance3D.new()
+	shin.mesh = lower.commit()
+	shin.position = knee
+	leg.add_child(shin)
+	var bend := axis.cross(Vector3.UP)
+	bend = bend.normalized() if bend.length() > 0.01 else Vector3.RIGHT
+	if (Quaternion(bend, 0.1) * axis).y < axis.y:
+		bend = -bend                       # a positive angle lifts the foot
+	leg.set_meta("shin", shin)
+	leg.set_meta("bend", bend)
 
 
 func _build_puddle() -> void:
@@ -469,6 +525,18 @@ func _animate(delta: float) -> void:
 					if feeding != "":
 						turn.y += -s * absf(sin(_time * 9.0)) * 0.12
 				leg.rotation = leg.rotation.lerp(turn, minf(delta * 25.0, 1.0))
+				if leg.has_meta("shin"):
+					var flex := 0.1
+					if walking and not idle:
+						flex += maxf(cos(phase), 0.0) * 0.9 * gait     # the knee folds while the foot swings forward
+					elif idle and i == 0:
+						flex += 0.5 + sin(_time * 16.0) * 0.15
+					elif not walking and i > 0:
+						flex += 0.5                                    # legs tucked up in flight
+					var now: float = leg.get_meta("flex", 0.0)
+					now = lerpf(now, flex, minf(delta * 25.0, 1.0))
+					leg.set_meta("flex", now)
+					(leg.get_meta("shin") as Node3D).basis = Basis(leg.get_meta("bend") as Vector3, now)
 			var wing: Node3D = set_.get("wing_%s" % side)
 			if wing and wing_lost != side:
 				var twitch := sin(_time * 40.0) * 0.06 if idle and fmod(_time, 3.0) > 2.6 else 0.0
