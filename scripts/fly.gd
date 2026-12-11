@@ -327,6 +327,7 @@ func _split_leg(leg: MeshInstance3D) -> void:
 			tip = v
 	var axis := tip.normalized()
 	var knee := tip * 0.5
+	var reach := tip.length()
 	var material := leg.get_active_material(0)
 	var upper := SurfaceTool.new()
 	var lower := SurfaceTool.new()
@@ -345,7 +346,10 @@ func _split_leg(leg: MeshInstance3D) -> void:
 				st.set_normal(norms[vi])
 			if vi < uvs.size():
 				st.set_uv(uvs[vi])
-			st.add_vertex(verts[vi] - shift)
+			var along := axis.dot(verts[vi])
+			var radial := verts[vi] - axis * along
+			var fat := lerpf(2.2, 0.95, clampf(along / reach, 0.0, 1.0))   # thick thigh, thin foot
+			st.add_vertex(axis * along + radial * fat - shift)
 	leg.mesh = upper.commit()
 	var shin := MeshInstance3D.new()
 	shin.mesh = lower.commit()
@@ -355,6 +359,33 @@ func _split_leg(leg: MeshInstance3D) -> void:
 	bend = bend.normalized() if bend.length() > 0.01 else Vector3.RIGHT
 	if (Quaternion(bend, 0.1) * axis).y < axis.y:
 		bend = -bend                       # a positive angle lifts the foot
+	# tiny claws and a foot pad at the tip
+	var dark := (material.duplicate() as BaseMaterial3D) if material is BaseMaterial3D else StandardMaterial3D.new()
+	if dark is BaseMaterial3D:
+		(dark as BaseMaterial3D).albedo_color = Color(0.12, 0.08, 0.05)
+		(dark as BaseMaterial3D).albedo_texture = null
+	var pad := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.014
+	ball.height = 0.028
+	pad.mesh = ball
+	pad.material_override = dark
+	pad.position = tip - knee
+	shin.add_child(pad)
+	var side_axis := axis.cross(Vector3.UP)
+	side_axis = side_axis.normalized() if side_axis.length() > 0.01 else Vector3.RIGHT
+	for sign_ in [-1.0, 1.0]:
+		var claw := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 0.008
+		cone.height = 0.06
+		claw.mesh = cone
+		claw.material_override = dark
+		var dir := (axis + Vector3.DOWN * 0.6 + side_axis * 0.3 * sign_).normalized()
+		claw.basis = Basis(Quaternion(Vector3.UP, dir))
+		claw.position = tip - knee + dir * 0.025
+		shin.add_child(claw)
 	leg.set_meta("shin", shin)
 	leg.set_meta("bend", bend)
 
@@ -496,6 +527,15 @@ func _animate(delta: float) -> void:
 		if set_.is_empty():
 			continue
 		var own: bool = set_ == _fp_parts
+		if not own and set_.has("body"):
+			# the body rises in the middle of each step and sways from side to side
+			var model := (set_["body"] as Node3D).get_parent() as Node3D
+			var stepping := walking and not idle and stun <= 0.0
+			var lift := (0.5 + 0.5 * cos(_step * 2.0)) * 0.01 * gait if stepping else 0.0
+			var base := -0.012 if walking else 0.0
+			model.position.y = lerpf(model.position.y, base + lift, minf(delta * 20.0, 1.0))
+			var sway := sin(_step) * 0.03 * gait if stepping else 0.0
+			model.rotation.z = lerpf(model.rotation.z, sway, minf(delta * 12.0, 1.0))
 		for side in ["L", "R"]:
 			var s := 1.0 if side == "L" else -1.0
 			for i in 3:
