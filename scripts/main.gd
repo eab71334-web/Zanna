@@ -882,6 +882,21 @@ func _take_shots() -> void:
 	fly.stun = 1000.0
 	await _frames(20)
 	await _snap("9_wing_lost")
+	fly.stun = 0.0
+	fly.wing_lost = ""
+	fly.walking = true
+	fly.set_process(false)
+	fly.set_physics_process(false)
+	fly.visual.rotation.z = 0.0
+	fly.visual.rotation.y = 0.0
+	fly.yaw = 0.0
+	cam.position = fly.global_position + Vector3(0.4, 0.12, 0.0)
+	cam.look_at(fly.global_position)
+	for k in 4:
+		fly._moving = 0.6
+		fly._step = k * PI / 2.0
+		fly._animate(0.2)
+		await _snap("9_walk_%d" % k)
 	# the man walking: three frames of his stride, filmed from the side
 	man.position = Vector3(-3.0, 0, 2.6)
 	man.rotation.y = -PI / 2
