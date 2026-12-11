@@ -1,0 +1,27 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:360)
+OpenGL API 4.6 (Core Profile) Mesa 26.2.4-1ubuntu1~26.04.1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 22.1.2, 256 bits)
+
+shot 0_menu
+shot 1_flying
+shot 2_spitting
+shot 3_sucking
+shot 4_feeding_third_person
+shot 5_feeding_side
+shot 9_hat_chef
+shot 9_hat_shades
+shot 9_hat_mustache
+shot 9_hat_cowboy
+shot 9_hat_crown
+shot 9_hat_cape
+shot 9_squash
+shot 9_idle_groom
+shot 9_wing_lost
+shot 9_walk_0
+shot 9_walk_1
+shot 9_walk_2
+shot 9_walk_3
+shot 6_man_walk_1
+shot 6_man_walk_2
+shot 6_man_walk_3
