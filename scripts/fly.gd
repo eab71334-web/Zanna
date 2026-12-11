@@ -360,7 +360,7 @@ func _split_leg(leg: MeshInstance3D) -> void:
 	if (Quaternion(bend, 0.1) * axis).y < axis.y:
 		bend = -bend                       # a positive angle lifts the foot
 	# tiny claws and a foot pad at the tip
-	var dark := (material.duplicate() as BaseMaterial3D) if material is BaseMaterial3D else StandardMaterial3D.new()
+	var dark: Material = (material.duplicate() as BaseMaterial3D) if material is BaseMaterial3D else StandardMaterial3D.new()
 	if dark is BaseMaterial3D:
 		(dark as BaseMaterial3D).albedo_color = Color(0.12, 0.08, 0.05)
 		(dark as BaseMaterial3D).albedo_texture = null
@@ -374,7 +374,7 @@ func _split_leg(leg: MeshInstance3D) -> void:
 	shin.add_child(pad)
 	var side_axis := axis.cross(Vector3.UP)
 	side_axis = side_axis.normalized() if side_axis.length() > 0.01 else Vector3.RIGHT
-	for sign_ in [-1.0, 1.0]:
+	for sign_: float in [-1.0, 1.0]:
 		var claw := MeshInstance3D.new()
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.0
@@ -382,7 +382,7 @@ func _split_leg(leg: MeshInstance3D) -> void:
 		cone.height = 0.06
 		claw.mesh = cone
 		claw.material_override = dark
-		var dir := (axis + Vector3.DOWN * 0.6 + side_axis * 0.3 * sign_).normalized()
+		var dir: Vector3 = (axis + Vector3.DOWN * 0.6 + side_axis * 0.3 * sign_).normalized()
 		claw.basis = Basis(Quaternion(Vector3.UP, dir))
 		claw.position = tip - knee + dir * 0.025
 		shin.add_child(claw)
