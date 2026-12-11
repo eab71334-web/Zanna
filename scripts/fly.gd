@@ -528,7 +528,7 @@ func _animate(delta: float) -> void:
 				if leg.has_meta("shin"):
 					var flex := 0.1
 					if walking and not idle:
-						flex += maxf(cos(phase), 0.0) * 0.9 * gait     # the knee folds while the foot swings forward
+						flex += maxf(cos(phase), 0.0) * 0.5 * gait     # the knee folds while the foot swings forward
 					elif idle and i == 0:
 						flex += 0.5 + sin(_time * 16.0) * 0.15
 					elif not walking and i > 0:
