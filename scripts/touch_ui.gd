@@ -53,7 +53,7 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			if p.distance_to(_view_center()) < 65:
 				view_pressed = true
-			elif landed and p.distance_to(_jump_center()) < 90:
+			elif landed and p.distance_to(_jump_center()) < 100:
 				_jump_id = event.index
 				jump_pressed = true
 			elif p.x < size.x * 0.5:
@@ -94,11 +94,14 @@ func _draw() -> void:
 	else:
 		draw_string(font, Vector2(40, size.y - 30), "SLIDE UP = SPEED", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, faint)
 	draw_string(font, Vector2(size.x * 0.5 + 40, size.y - 30), "DRAG = TURN", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, faint)
-	var buttons := [[_view_center(), "VIEW", 62]]
+	var buttons := [[_view_center(), "VIEW", 62, Color(0.2, 0.6, 1.0)]]
 	if landed:
-		buttons.append([_jump_center(), "JUMP", 85])
+		buttons.append([_jump_center(), "JUMP", 85, Color(0.3, 0.9, 0.4)])
 	elif dash_ready:
-		buttons.append([_jump_center(), "DASH", 85])
+		buttons.append([_jump_center(), "DASH", 85, Color(1.0, 0.7, 0.1)])
+	else:
+		buttons.append([_jump_center(), "WAIT", 85, Color(0.55, 0.55, 0.55)])
 	for b in buttons:
-		draw_circle(b[0], b[2], Color(0, 0, 0, 0.35))
-		draw_string(font, b[0] + Vector2(-b[2], 10), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[2] * 2, 28)
+		draw_circle(b[0], b[2], Color(0, 0, 0, 0.5))
+		draw_arc(b[0], b[2], 0.0, TAU, 48, b[3], 7.0)
+		draw_string(font, b[0] + Vector2(-b[2], 11), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[2] * 2, 32, Color.WHITE)

@@ -44,6 +44,11 @@ var squashed := false:
 		if visual:
 			visual.scale = Vector3(1.9, 0.06, 1.9) if value else Vector3.ONE
 var _hat: Node3D
+var wing_lost := "":
+	set(value):
+		if value != "" and wing_lost == "":
+			_detach_wing(value)
+		wing_lost = value
 var _sparks: CPUParticles3D
 var _buzz: AudioStreamPlayer3D
 var _slurp: AudioStreamPlayer3D
@@ -231,6 +236,50 @@ func _splat() -> void:
 	tw.tween_callback(smear.queue_free)
 
 
+func lose_wing(side: String) -> void:
+	if wing_lost != "" or squashed:
+		return
+	wing_lost = side
+	stun = 0.6
+	walking = false
+
+
+# The torn wing tumbles away under real physics.
+func _detach_wing(side: String) -> void:
+	var wing = _parts.get("wing_" + side)
+	var holder := get_parent()
+	if wing == null or holder == null:
+		return
+	var piece := RigidBody3D.new()
+	piece.collision_layer = 0
+	piece.collision_mask = 1
+	piece.mass = 0.002
+	piece.gravity_scale = 0.25
+	piece.linear_damp = 1.5
+	piece.angular_damp = 0.6
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.1, 0.01, 0.12)
+	shape.shape = box
+	piece.add_child(shape)
+	var copy := (wing as MeshInstance3D).duplicate() as MeshInstance3D
+	copy.position = Vector3.ZERO
+	copy.rotation = Vector3.ZERO
+	piece.add_child(copy)
+	holder.add_child(piece)
+	piece.global_transform = (wing as Node3D).global_transform
+	var out := 1.0 if side == "L" else -1.0
+	piece.linear_velocity = Vector3(out * 0.9, 0.8, randf_range(-0.4, 0.4))
+	piece.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+	(wing as Node3D).visible = false
+	var fp = _fp_parts.get("wing_" + side)
+	if fp:
+		(fp as Node3D).visible = false
+	var tw := create_tween()
+	tw.tween_interval(8.0)
+	tw.tween_callback(piece.queue_free)
+
+
 func _make_model(parent: Node3D) -> Dictionary:
 	var model := (load("res://assets/fly_game.glb") as PackedScene).instantiate() as Node3D
 	model.scale = Vector3.ONE * MODEL_SCALE
@@ -349,7 +398,7 @@ func _move(delta: float) -> void:
 		var take_off := jump or (pitch > 0.4 and throttle > 0.3)
 		if take_off or ground == -INF:
 			walking = false
-			velocity = heading * throttle * 1.5 + Vector3(0, 2.6 if take_off else 0.0, 0)
+			velocity = heading * throttle * 1.5 + Vector3(0, (1.0 if wing_lost != "" else 2.6) if take_off else 0.0, 0)
 		else:
 			velocity = heading * throttle * WALK_SPEED
 			velocity.y = clampf((ground + RADIUS - global_position.y) * 12.0, -2.0, 2.5)
@@ -362,6 +411,12 @@ func _move(delta: float) -> void:
 		var near := _ground_below(0.7)
 		if throttle < 0.2 and not jump and near > -INF:
 			wish.y = -0.9
+		if wing_lost != "":
+			# one wing short: slower, sinking, and it veers towards the missing side
+			wish *= 0.65
+			wish.y -= 1.1
+			if throttle > 0.1:
+				yaw += (1.0 if wing_lost == "L" else -1.0) * 0.75 * delta
 		velocity = velocity.lerp(wish, minf(delta * ACCEL, 1.0))
 		move_and_slide()
 		if not jump and velocity.y <= 0.05 and near > -INF and global_position.y - near < RADIUS + 0.05 and throttle < 0.6:
@@ -371,6 +426,8 @@ func _move(delta: float) -> void:
 	visual.rotation.y = lerp_angle(visual.rotation.y, yaw, minf(delta * 12.0, 1.0))
 	if stun <= 0.0:
 		var tilt := sin(_time * 8.0) * 0.5 if dizzy > 0.0 else 0.0
+		if wing_lost != "" and not walking:
+			tilt = 0.7 if wing_lost == "L" else -0.7
 		visual.rotation.z = lerpf(visual.rotation.z, tilt, minf(delta * 8.0, 1.0))
 
 
@@ -378,6 +435,7 @@ func _animate(delta: float) -> void:
 	_step += delta * clampf(_moving * 22.0, 0.0, 26.0)
 	var gait := clampf(_moving * 2.0, 0.0, 1.0)
 	var flying := not walking
+	var idle := walking and _moving < 0.12 and feeding == "" and stun <= 0.0
 	for set_ in [_parts, _fp_parts]:
 		if set_.is_empty():
 			continue
@@ -391,9 +449,18 @@ func _animate(delta: float) -> void:
 				# tripod gait: front+back of one side move with the middle of the other
 				var phase := _step + (0.0 if (i % 2 == 0) == (side == "L") else PI)
 				var turn := Vector3.ZERO
-				if walking:
-					turn.y = sin(phase) * 0.35 * gait
-					turn.z = -s * maxf(cos(phase), 0.0) * 0.3 * gait
+				if walking and not idle:
+					turn.y = sin(phase) * 0.5 * gait
+					turn.z = -s * maxf(cos(phase), 0.0) * 0.45 * gait
+					turn.x = -maxf(cos(phase), 0.0) * 0.25 * gait
+				elif idle:
+					if i == 0:
+						# front legs rubbed together like a real fly cleaning itself
+						turn.x = -0.85 + sin(_time * 16.0 + (0.0 if side == "L" else PI)) * 0.22
+						turn.y = s * (0.35 + sin(_time * 16.0) * 0.2)
+					elif i == 2 and fmod(_time, 7.0) > 4.0:
+						# now and then the back legs brush the wings
+						turn.x = 0.55 + sin(_time * 13.0 + (0.0 if side == "L" else PI)) * 0.3
 				else:
 					turn.x = -0.35 if i > 0 else 0.0
 				if own and i == 0:
@@ -403,8 +470,9 @@ func _animate(delta: float) -> void:
 						turn.y += -s * absf(sin(_time * 9.0)) * 0.12
 				leg.rotation = leg.rotation.lerp(turn, minf(delta * 25.0, 1.0))
 			var wing: Node3D = set_.get("wing_%s" % side)
-			if wing:
-				wing.rotation = Vector3(0, 0, -s * sin(_time * 75.0) * 0.55) if flying else Vector3(0, -s * 0.55, 0)
+			if wing and wing_lost != side:
+				var twitch := sin(_time * 40.0) * 0.06 if idle and fmod(_time, 3.0) > 2.6 else 0.0
+				wing.rotation = Vector3(0, 0, -s * sin(_time * 75.0) * 0.55) if flying else Vector3(0, -s * 0.55 + twitch, 0)
 		var tube: Node3D = set_.get("proboscis")
 		if tube:
 			var out := feeding != ""

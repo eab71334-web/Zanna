@@ -496,7 +496,7 @@ func _physics_process(delta: float) -> void:
 			fly.set_first_person(not fly.first_person)
 			eye.visible = fly.first_person
 		if multiplayer.get_peers().size() > 0:
-			_receive_fly.rpc(fly.position, fly.yaw, fly.walking, {"sq": fly.squashed, "hat": fly.hat_id})
+			_receive_fly.rpc(fly.position, fly.yaw, fly.walking, {"sq": fly.squashed, "hat": fly.hat_id, "wl": fly.wing_lost})
 	if multiplayer.is_server():
 		_run_rules(delta)
 
@@ -528,8 +528,19 @@ func _on_swat(point: Vector3) -> void:
 	for id in flies:
 		var fly = flies[id]
 		var pos: Vector3 = fly.global_position
-		if pos.distance_to(point) < man.RADIUS and fly.stun <= 0.0:
+		var reach: float = pos.distance_to(point)
+		if reach < man.RADIUS and fly.stun <= 0.0:
 			man.missed = false
+			if reach > man.RADIUS * 0.55 and fly.wing_lost == "" and randf() < 0.6:
+				# only the edge of the swatter caught it: a wing is torn off
+				var local: Vector3 = fly.global_transform.basis.inverse() * (point - pos)
+				var side := "R" if local.x > 0.0 else "L"
+				if id == 1:
+					fly.lose_wing(side)
+				else:
+					fly.stun = 0.6
+					_wing_hit.rpc_id(id, side)
+				continue
 			if id == 1:
 				fly.swatted()
 			else:
@@ -716,6 +727,8 @@ func _receive_fly(pos: Vector3, yaw: float, walking: bool, extra: Dictionary) ->
 	flies[id].target_yaw = yaw
 	flies[id].walking = walking
 	flies[id].squashed = extra["sq"]
+	if extra.has("wl") and flies[id].wing_lost != extra["wl"]:
+		flies[id].wing_lost = extra["wl"]
 	if flies[id].hat_id != extra["hat"]:
 		flies[id].hat_id = extra["hat"]
 	if multiplayer.is_server():
@@ -744,6 +757,13 @@ func _receive_world(man_pos: Vector3, man_yaw: float, swatter: Vector3, state: S
 	score = new_score
 	damage = new_damage
 	time_left = new_time
+
+
+@rpc("authority", "reliable")
+func _wing_hit(side: String) -> void:
+	var me := multiplayer.get_unique_id()
+	if flies.has(me):
+		flies[me].lose_wing(side)
 
 
 @rpc("authority", "reliable")
@@ -850,6 +870,18 @@ func _take_shots() -> void:
 	cam.position = fly.global_position + Vector3(0.35, 0.3, -0.2)
 	cam.look_at(fly.global_position)
 	await _snap("9_squash")
+	fly.squashed = false
+	fly.stun = 0.0
+	fly.walking = true
+	fly._moving = 0.0
+	cam.position = fly.global_position + Vector3(0.35, 0.2, -0.25)
+	cam.look_at(fly.global_position)
+	await _frames(40)
+	await _snap("9_idle_groom")
+	fly.lose_wing("L")
+	fly.stun = 1000.0
+	await _frames(20)
+	await _snap("9_wing_lost")
 	# the man walking: three frames of his stride, filmed from the side
 	man.position = Vector3(-3.0, 0, 2.6)
 	man.rotation.y = -PI / 2
