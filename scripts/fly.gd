@@ -507,7 +507,7 @@ func _animate(delta: float) -> void:
 				var turn := Vector3.ZERO
 				if walking and not idle:
 					# the real fly keeps a short, steady stride: the rear legs swing least
-					var reach := [0.4, 0.3, 0.2][i]
+					var reach: float = [0.4, 0.3, 0.2][i]
 					turn.y = sin(phase) * reach * gait
 					turn.z = -s * maxf(cos(phase), 0.0) * 0.4 * gait
 					turn.x = 0.0
