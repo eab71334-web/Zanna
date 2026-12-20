@@ -28,17 +28,22 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _vs() -> Vector2:
+	# the layer's own size can stay zero under a CanvasLayer, so ask the viewport
+	return get_viewport_rect().size
+
+
 func _process(_delta: float) -> void:
 	if is_visible_in_tree():
 		queue_redraw()
 
 
 func _view_center() -> Vector2:
-	return Vector2(size.x - 110, 90)
+	return Vector2(_vs().x - 110, 90)
 
 
 func _jump_center() -> Vector2:
-	return Vector2(size.x - 130, size.y - 130)
+	return Vector2(_vs().x - 130, _vs().y - 130)
 
 
 func reset() -> void:
@@ -64,7 +69,7 @@ func _input(event: InputEvent) -> void:
 					jump_pressed = true
 				elif dash_ready:
 					dash_pressed = true
-			elif p.x < size.x * 0.5:
+			elif p.x < _vs().x * 0.5:
 				_speed_id = event.index
 				_origin = p
 				_finger = p
@@ -117,14 +122,14 @@ func _draw() -> void:
 		_label(font, top + Vector2(-80, -26), "%d%%" % int(throttle * 100), 160.0, 34)
 	else:
 		# a visible zone for the speed finger, so it is clear where to press
-		var zone := Vector2(150, size.y - 170)
+		var zone := Vector2(150, _vs().y - 170)
 		draw_circle(zone, 80, Color(0, 0, 0, 0.3))
 		draw_arc(zone, 80, 0.0, TAU, 48, Color(1.0, 0.75, 0.15, 0.9), 6.0)
 		draw_colored_polygon(PackedVector2Array([zone + Vector2(0, -44), zone + Vector2(-30, -6), zone + Vector2(30, -6)]), Color(1.0, 0.75, 0.15, 0.95))
 		draw_colored_polygon(PackedVector2Array([zone + Vector2(0, 44), zone + Vector2(-30, 6), zone + Vector2(30, 6)]), Color(1, 1, 1, 0.55))
 		_label(font, zone + Vector2(-110, 118), "SLIDE UP = SPEED", 220.0, 24, hint)
 	# turn zone on the right half
-	var turn := Vector2(size.x * 0.5 + 170, size.y - 170)
+	var turn := Vector2(_vs().x * 0.5 + 170, _vs().y - 170)
 	draw_circle(turn, 80, Color(0, 0, 0, 0.3))
 	draw_arc(turn, 80, 0.0, TAU, 48, Color(0.3, 0.75, 1.0, 0.9), 6.0)
 	draw_colored_polygon(PackedVector2Array([turn + Vector2(-48, 0), turn + Vector2(-12, -26), turn + Vector2(-12, 26)]), Color(0.3, 0.75, 1.0, 0.95))
