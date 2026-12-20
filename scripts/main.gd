@@ -48,18 +48,110 @@ var _crash: AudioStream = load("res://assets/sfx/crash.mp3")
 
 
 func _ready() -> void:
+	var quick := "--smoke" in OS.get_cmdline_user_args() or "--shots" in OS.get_cmdline_user_args()
+	_build_loading()
+	await _load_step(0.08, "Warming up the kitchen...", quick)
 	_load_save()
 	_build_world()
+	await _load_step(0.55, "Hiding the cake...", quick)
 	_build_ui()
+	await _load_step(0.85, "Sharpening the swatter...", quick)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_joined)
 	multiplayer.connection_failed.connect(func(): _back_to_menu("Connection failed"))
 	multiplayer.server_disconnected.connect(func(): _back_to_menu("Host left"))
+	await _load_step(1.0, "Ready!", quick)
+	_finish_loading(quick)
 	if "--smoke" in OS.get_cmdline_user_args():
 		_smoke_test()
 	elif "--shots" in OS.get_cmdline_user_args():
 		_take_shots()
+
+
+# ---------- loading screen ----------
+
+var loading: Control
+var load_bar: ProgressBar
+var load_text: Label
+var load_fly: TextureRect
+var _load_shown := 0.0
+var _load_goal := 0.0
+const LOAD_TIPS := ["Flies taste with their feet.", "Dash through the air, but watch the dizziness.",
+	"He hears buzzing nearby: stay quiet when he searches.", "A broken wing means a slower flight.",
+	"Make him smash his own things for bonus coins."]
+
+
+func _build_loading() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	loading = Control.new()
+	loading.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading.theme = UIKit.make_theme()
+	layer.add_child(loading)
+	var art := TextureRect.new()
+	art.texture = load("res://assets/ui/splash.png")
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading.add_child(art)
+	load_text = Label.new()
+	load_text.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	load_text.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	load_text.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	load_text.position.y = -118
+	load_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	load_text.add_theme_font_size_override("font_size", 30)
+	loading.add_child(load_text)
+	load_bar = ProgressBar.new()
+	load_bar.show_percentage = false
+	load_bar.max_value = 1.0
+	load_bar.custom_minimum_size = Vector2(640, 30)
+	load_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	load_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	load_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	load_bar.position.y = -70
+	loading.add_child(load_bar)
+	load_fly = TextureRect.new()
+	load_fly.texture = load("res://assets/ui/emblem.png")
+	load_fly.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	load_fly.custom_minimum_size = Vector2(72, 72)
+	load_fly.size = Vector2(72, 72)
+	load_fly.pivot_offset = Vector2(36, 36)
+	loading.add_child(load_fly)
+
+
+func _load_step(goal: float, text: String, quick: bool) -> void:
+	_load_goal = goal
+	load_text.text = text
+	if quick:
+		_load_shown = goal
+	for i in (2 if quick else 14):
+		await get_tree().process_frame
+	_tick_loading(0.0)
+
+
+func _tick_loading(delta: float) -> void:
+	if loading == null or not is_instance_valid(loading):
+		return
+	_load_shown = move_toward(_load_shown, _load_goal, delta * 1.2)
+	load_bar.value = _load_shown
+	var width := load_bar.size.x
+	var origin := load_bar.global_position
+	load_fly.position = Vector2(origin.x + width * _load_shown - 36, origin.y - 58 + sin(Time.get_ticks_msec() * 0.012) * 6.0)
+	load_fly.rotation = sin(Time.get_ticks_msec() * 0.008) * 0.25
+
+
+func _finish_loading(quick: bool) -> void:
+	var done := loading
+	loading = null
+	if quick:
+		done.get_parent().queue_free()
+		return
+	var tw := create_tween()
+	tw.tween_property(done, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(done.get_parent().queue_free)
 
 
 # ---------- world ----------
@@ -192,94 +284,119 @@ func _build_ui() -> void:
 	menu = Control.new()
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
-	var back := ColorRect.new()
-	back.color = Color(0.06, 0.12, 0.14)
-	back.set_anchors_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(back)
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.add_theme_constant_override("separation", 30)
-	menu.add_child(row)
-	var cover := TextureRect.new()
-	cover.texture = load("res://assets/cover.png")
-	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	cover.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cover.size_flags_stretch_ratio = 1.1
-	row.add_child(cover)
+	menu.theme = UIKit.make_theme()
+	hud.theme = menu.theme
+	hint.theme = menu.theme
+	# a soft dark fade on the left so the buttons read over the 3D kitchen
+	var fade_tex := GradientTexture2D.new()
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.02, 0.07, 0.08, 0.92), Color(0.02, 0.07, 0.08, 0.7), Color(0.02, 0.07, 0.08, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	fade_tex.gradient = grad
+	fade_tex.fill_from = Vector2(0, 0.5)
+	fade_tex.fill_to = Vector2(1, 0.5)
+	var fade := TextureRect.new()
+	fade.texture = fade_tex
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.anchor_right = 0.58
+	fade.offset_right = 0
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(fade)
 	var margin := MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_theme_constant_override("margin_right", 40)
-	margin.add_theme_constant_override("margin_top", 20)
-	margin.add_theme_constant_override("margin_bottom", 20)
-	row.add_child(margin)
+	margin.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	margin.custom_minimum_size.x = 600
+	margin.add_theme_constant_override("margin_left", 48)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 18)
+	margin.add_theme_constant_override("margin_bottom", 18)
+	menu.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	margin.add_child(box)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(520, 232)
+	box.add_child(logo)
 	var play := Button.new()
 	play.text = "PLAY"
-	play.custom_minimum_size.y = 120
-	play.add_theme_font_size_override("font_size", 56)
-	var yellow := StyleBoxFlat.new()
-	yellow.bg_color = Color(1.0, 0.8, 0.1)
-	yellow.set_corner_radius_all(24)
-	play.add_theme_stylebox_override("normal", yellow)
-	play.add_theme_stylebox_override("hover", yellow)
-	play.add_theme_stylebox_override("pressed", yellow)
-	play.add_theme_color_override("font_color", Color(0.15, 0.08, 0.0))
-	play.add_theme_color_override("font_hover_color", Color(0.15, 0.08, 0.0))
-	play.add_theme_color_override("font_pressed_color", Color(0.15, 0.08, 0.0))
+	play.custom_minimum_size = Vector2(0, 112)
+	UIKit.style_play(play)
 	play.pressed.connect(_start_solo)
 	box.add_child(play)
-	coins_label = Label.new()
-	coins_label.add_theme_font_size_override("font_size", 30)
-	coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(coins_label)
-	hat_button = Button.new()
-	hat_button.custom_minimum_size.y = 64
-	hat_button.add_theme_font_size_override("font_size", 26)
-	hat_button.pressed.connect(_cycle_hat)
-	box.add_child(hat_button)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	box.add_child(grid)
 	var shop_open := Button.new()
 	shop_open.text = "SHOP"
 	shop_open.custom_minimum_size.y = 64
-	shop_open.add_theme_font_size_override("font_size", 26)
+	shop_open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIKit.style_accent(shop_open, Color(0.9, 0.4, 0.2))
 	shop_open.pressed.connect(func(): _build_shop(); shop.visible = true)
-	box.add_child(shop_open)
-	var mp := HBoxContainer.new()
-	mp.add_theme_constant_override("separation", 10)
-	box.add_child(mp)
+	grid.add_child(shop_open)
+	hat_button = Button.new()
+	hat_button.custom_minimum_size.y = 64
+	hat_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hat_button.clip_text = true
+	hat_button.pressed.connect(_cycle_hat)
+	grid.add_child(hat_button)
 	var host := Button.new()
 	host.text = "HOST"
 	host.custom_minimum_size.y = 64
 	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.add_theme_font_size_override("font_size", 24)
 	host.pressed.connect(_host)
-	mp.add_child(host)
+	grid.add_child(host)
 	var join := Button.new()
 	join.text = "JOIN"
 	join.custom_minimum_size.y = 64
 	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	join.add_theme_font_size_override("font_size", 24)
 	join.pressed.connect(_join)
-	mp.add_child(join)
+	grid.add_child(join)
 	ip_edit = LineEdit.new()
 	ip_edit.placeholder_text = "Host IP (same Wi-Fi), e.g. 192.168.1.5"
-	ip_edit.custom_minimum_size.y = 56
+	ip_edit.custom_minimum_size.y = 52
+	ip_edit.add_theme_font_size_override("font_size", 22)
 	box.add_child(ip_edit)
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_theme_font_size_override("font_size", 22)
 	box.add_child(status)
+	# coin purse, top right
+	var purse := PanelContainer.new()
+	purse.add_theme_stylebox_override("panel", UIKit.pill(Color(0.1, 0.22, 0.25, 0.92)))
+	purse.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	purse.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	purse.position = Vector2(-30, 24)
+	menu.add_child(purse)
+	var purse_row := HBoxContainer.new()
+	purse_row.add_theme_constant_override("separation", 12)
+	purse.add_child(purse_row)
+	var coin := Panel.new()
+	coin.custom_minimum_size = Vector2(38, 38)
+	coin.add_theme_stylebox_override("panel", UIKit.box(UIKit.GOLD, 19, Color(0.62, 0.3, 0.02), 4))
+	purse_row.add_child(coin)
+	coins_label = Label.new()
+	coins_label.add_theme_font_size_override("font_size", 34)
+	purse_row.add_child(coins_label)
 	var credit := Label.new()
-	credit.text = "Fly model: Lukas Hahn Graphics (CC BY 4.0), modified. Sounds and cover: ElevenLabs"
-	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	credit.add_theme_font_size_override("font_size", 16)
-	box.add_child(credit)
+	credit.text = "Fly model: Lukas Hahn Graphics (CC BY 4.0), modified. Sounds: ElevenLabs. Font: Lilita One (OFL)."
+	credit.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	credit.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	credit.position = Vector2(-24, -14)
+	credit.modulate = Color(1, 1, 1, 0.55)
+	credit.add_theme_font_size_override("font_size", 15)
+	menu.add_child(credit)
+	_build_showcase()
 	# shop screen
 	shop = ColorRect.new()
-	(shop as ColorRect).color = Color(0.06, 0.12, 0.14, 0.97)
+	(shop as ColorRect).color = Color(0.03, 0.08, 0.09, 0.94)
+	shop.theme = menu.theme
 	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shop.visible = false
 	menu.add_child(shop)
@@ -291,6 +408,38 @@ func _build_ui() -> void:
 	shop_box.add_theme_constant_override("separation", 10)
 	shop_center.add_child(shop_box)
 	_refresh_menu()
+
+
+var show_fly: Fly
+var _orbit := 0.0
+
+
+# The menu background: a fly grooming itself on the pizza while the camera drifts around it.
+func _build_showcase() -> void:
+	var pizza: Vector3 = foods.filter(func(f): return f.radius == 0.35)[0].node.global_position
+	show_fly = Fly.new()
+	show_fly.is_local = false
+	show_fly.color = Color(0.95, 0.75, 0.2)
+	show_fly.hat_id = hat
+	show_fly.position = pizza + Vector3(0, 0.15, 0.0)
+	add_child(show_fly)
+	show_fly.walking = true
+	menu_camera.fov = 38
+	menu_camera.near = 0.02
+
+
+func _orbit_menu(delta: float) -> void:
+	if show_fly == null or not menu.visible:
+		return
+	_orbit += delta
+	show_fly.walking = true
+	show_fly.visible = true
+	var a := 0.75 + sin(_orbit * 0.3) * 0.4
+	var target := show_fly.global_position + Vector3(0, 0.03, 0)
+	menu_camera.global_position = target + Vector3(sin(a) * 0.95, 0.3 + sin(_orbit * 0.2) * 0.04, -cos(a) * 0.95)
+	menu_camera.look_at(target)
+	# aim a little to the left of the fly so it sits in the right half, away from the buttons
+	menu_camera.look_at(target - menu_camera.global_transform.basis.x * 0.3)
 
 
 func _load_save() -> void:
@@ -310,8 +459,10 @@ func _write_save() -> void:
 
 
 func _refresh_menu() -> void:
-	coins_label.text = "COINS: %d" % coins
-	hat_button.text = "WEARING: %s   (tap to change)" % Cosmetics.title(hat)
+	coins_label.text = str(coins)
+	hat_button.text = "HAT: %s" % Cosmetics.title(hat)
+	if show_fly != null:
+		show_fly.hat_id = hat
 
 
 func _cycle_hat() -> void:
@@ -326,7 +477,7 @@ func _build_shop() -> void:
 		c.queue_free()
 	var title := Label.new()
 	title.text = "SHOP     COINS: %d" % coins
-	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_font_size_override("font_size", 52)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shop_box.add_child(title)
 	for item in Cosmetics.ITEMS:
@@ -424,6 +575,8 @@ func _begin() -> void:
 		b.visible = true
 	_was_broken = []
 	menu.visible = false
+	if show_fly != null:
+		show_fly.visible = false
 	touch.visible = true
 
 
@@ -553,7 +706,9 @@ func _on_swat(point: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_loading(delta)
 	if not playing:
+		_orbit_menu(delta)
 		return
 	_update_senses(delta)
 	for f in foods:
@@ -831,6 +986,13 @@ func _frames(count: int) -> void:
 # ---------- CI screenshots ----------
 
 func _take_shots() -> void:
+	_build_loading()
+	load_text.text = "Hiding the cake..."
+	_load_shown = 0.6
+	_load_goal = 0.6
+	await _snap("0_loading")
+	loading.get_parent().queue_free()
+	loading = null
 	await _snap("0_menu")
 	_start_solo()
 	var fly = flies[1]
