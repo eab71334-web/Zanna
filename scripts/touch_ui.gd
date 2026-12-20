@@ -193,7 +193,7 @@ func _draw() -> void:
 		draw_arc(rest, SLIDE + 14.0, 0.0, TAU, 64, Color(1, 1, 1, 0.3), 4.0)
 		draw_circle(rest, 46, Color(1, 1, 1, 0.5))
 		_icon_up(rest, 30.0, Color(INK, 0.85))
-		_label(font, rest + Vector2(-140, SLIDE + 52), "SLIDE UP TO FLY", 280.0, 26, Color(1, 1, 1, 0.55 + 0.4 * fade))
+		_label(font, rest + Vector2(-140, -SLIDE - 34), "SLIDE UP TO FLY", 280.0, 26, Color(1, 1, 1, 0.55 + 0.4 * fade))
 
 	# --- right: look ---
 	if _look_id != -1:
