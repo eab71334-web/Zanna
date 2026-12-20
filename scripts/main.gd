@@ -28,6 +28,11 @@ var menu: Control
 var ip_edit: LineEdit
 var status: Label
 var hud: Label
+var bar: Control
+var food_bar: ProgressBar
+var food_text: Label
+var time_text: Label
+var dmg_text: Label
 var touch: Control
 var breakables: Array[Node3D] = []
 var eye: ColorRect
@@ -260,12 +265,13 @@ func _build_ui() -> void:
 	eye.material = lens
 	eye.visible = false
 	layer.add_child(eye)
+	_build_bar(layer)
 	touch = TouchUI.new()
 	touch.theme = UIKit.make_theme()
 	touch.visible = false
 	layer.add_child(touch)
 	hud = Label.new()
-	hud.position = Vector2(60, 24)
+	hud.position = Vector2(60, 120)
 	hud.add_theme_font_size_override("font_size", 32)
 	hud.add_theme_constant_override("outline_size", 8)
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -446,6 +452,66 @@ func _orbit_menu(delta: float) -> void:
 	menu_camera.look_at(target - menu_camera.global_transform.basis.x * 0.55)
 
 
+# Top bar: food progress, countdown clock and the damage bill, as tidy pills.
+func _build_bar(layer: CanvasLayer) -> void:
+	bar = Control.new()
+	bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.theme = UIKit.make_theme()
+	bar.visible = false
+	layer.add_child(bar)
+	var food := PanelContainer.new()
+	food.add_theme_stylebox_override("panel", UIKit.pill(Color(0.09, 0.2, 0.23, 0.9)))
+	food.position = Vector2(28, 20)
+	bar.add_child(food)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	food.add_child(row)
+	var icon := TextureRect.new()
+	icon.texture = load("res://assets/ui/emblem.png")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(46, 46)
+	row.add_child(icon)
+	food_bar = ProgressBar.new()
+	food_bar.show_percentage = false
+	food_bar.max_value = GOAL
+	food_bar.custom_minimum_size = Vector2(300, 34)
+	food_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fill := UIKit.box(Color(0.5, 0.86, 0.3), 16)
+	fill.shadow_size = 0
+	fill.content_margin_top = 0
+	fill.content_margin_bottom = 0
+	food_bar.add_theme_stylebox_override("fill", fill)
+	row.add_child(food_bar)
+	food_text = Label.new()
+	food_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	food_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	food_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	food_text.add_theme_font_size_override("font_size", 22)
+	food_text.add_theme_color_override("font_color", Color.WHITE)
+	food_text.add_theme_constant_override("outline_size", 6)
+	food_text.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.05))
+	food_bar.add_child(food_text)
+	var clock := PanelContainer.new()
+	clock.add_theme_stylebox_override("panel", UIKit.pill(Color(0.07, 0.13, 0.15, 0.92)))
+	clock.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	clock.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	clock.position.y = 20
+	bar.add_child(clock)
+	time_text = Label.new()
+	time_text.add_theme_font_size_override("font_size", 40)
+	clock.add_child(time_text)
+	var bill := PanelContainer.new()
+	bill.add_theme_stylebox_override("panel", UIKit.pill(Color(0.36, 0.1, 0.1, 0.92)))
+	bill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	bill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	bill.position = Vector2(-28, 20)
+	bar.add_child(bill)
+	dmg_text = Label.new()
+	dmg_text.add_theme_font_size_override("font_size", 34)
+	bill.add_child(dmg_text)
+
+
 func _load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) == OK:
@@ -592,6 +658,7 @@ func _back_to_menu(message: String) -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	touch.reset()
 	touch.visible = false
+	bar.visible = false
 	eye.visible = false
 	hint.text = ""
 	menu.visible = true
@@ -721,9 +788,16 @@ func _process(delta: float) -> void:
 		f.node.visible = f.left > 0.0
 	_heat(delta)
 	_crash_sounds()
-	hud.text = "FOOD %d/%d    TIME %d    DAMAGE $%d" % [score, GOAL, int(ceil(time_left)), damage]
+	bar.visible = true
+	food_bar.value = score
+	food_text.text = "FOOD %d / %d" % [score, GOAL]
+	var secs := int(ceil(time_left))
+	time_text.text = "%d:%02d" % [secs / 60, secs % 60]
+	time_text.add_theme_color_override("font_color", Color(1, 0.45, 0.35) if secs <= 20 else UIKit.CREAM)
+	dmg_text.text = "DAMAGE $%d" % damage
+	hud.text = ""
 	if multiplayer.is_server() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
-		hud.text += "\nYour IP: " + _local_ip()
+		hud.text = "Your IP: " + _local_ip()
 
 
 # Bug spray cloud and vacuum cleaner affect your own fly (every phone decides for itself).
@@ -936,6 +1010,7 @@ func _swatted() -> void:
 @rpc("authority", "call_local", "reliable")
 func _finish(message: String) -> void:
 	playing = false
+	bar.visible = false
 	var earned := int(score / 2.0) + int(damage / 100.0)
 	coins += earned
 	_write_save()
@@ -1002,6 +1077,11 @@ func _take_shots() -> void:
 	menu.visible = false
 	touch.visible = true
 	touch.landed = true
+	bar.visible = true
+	food_bar.value = 64
+	food_text.text = "FOOD 64 / 100"
+	time_text.text = "1:42"
+	dmg_text.text = "DAMAGE $175"
 	await _snap("0_touch_walk")
 	touch.landed = false
 	touch.dash_ready = true
@@ -1013,6 +1093,7 @@ func _take_shots() -> void:
 	touch._speed_id = -1
 	touch.throttle = 0.0
 	touch.visible = false
+	bar.visible = false
 	menu.visible = true
 	_start_solo()
 	var fly = flies[1]
