@@ -641,10 +641,11 @@ func _physics_process(delta: float) -> void:
 		if touch.jump_pressed or Input.is_physical_key_pressed(KEY_SPACE):
 			fly.jump = true
 			touch.jump_pressed = false
-		fly.look(touch.look_delta + Vector2(turn * 7.0, 0))
+		fly.look(touch.look_delta + Vector2((turn + touch.steer) * 7.0, 0))
 		touch.look_delta = Vector2.ZERO
 		touch.landed = fly.walking
 		touch.dash_ready = fly.dash_cool <= 0.0
+		touch.dash_progress = 1.0 - fly.dash_cool / 6.0
 		if touch.dash_pressed or Input.is_physical_key_pressed(KEY_SHIFT):
 			touch.dash_pressed = false
 			fly.start_dash()
@@ -1005,7 +1006,8 @@ func _take_shots() -> void:
 	touch.landed = false
 	touch.dash_ready = true
 	touch._speed_id = 0
-	touch._origin = Vector2(200, 560)
+	touch._origin = Vector2(200, 540)
+	touch._finger = Vector2(236, 468)
 	touch.throttle = 0.6
 	await _snap("0_touch_fly")
 	touch._speed_id = -1
