@@ -28,6 +28,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		queue_redraw()
+
+
 func _view_center() -> Vector2:
 	return Vector2(size.x - 110, 90)
 
@@ -53,9 +58,12 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			if p.distance_to(_view_center()) < 65:
 				view_pressed = true
-			elif landed and p.distance_to(_jump_center()) < 100:
+			elif p.distance_to(_jump_center()) < 105:
 				_jump_id = event.index
-				jump_pressed = true
+				if landed:
+					jump_pressed = true
+				elif dash_ready:
+					dash_pressed = true
 			elif p.x < size.x * 0.5:
 				_speed_id = event.index
 				_origin = p
@@ -81,27 +89,51 @@ func _input(event: InputEvent) -> void:
 			look_delta += event.relative
 
 
+func _label(font: Font, pos: Vector2, text: String, width: float, size_px: int, color: Color = Color.WHITE) -> void:
+	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, size_px, 8, Color(0.1, 0.05, 0.06, 0.95))
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, width, size_px, color)
+
+
+func _button(font: Font, at: Vector2, radius: float, text: String, color: Color, subtitle: String = "") -> void:
+	draw_circle(at + Vector2(0, 6), radius, Color(0, 0, 0, 0.35))            # shadow
+	draw_circle(at, radius, Color(color.r, color.g, color.b, 0.88))
+	draw_circle(at - Vector2(0, radius * 0.28), radius * 0.62, Color(1, 1, 1, 0.16))   # gloss
+	draw_arc(at, radius, 0.0, TAU, 56, Color(0.1, 0.05, 0.06), 7.0)
+	draw_arc(at, radius - 8.0, 0.0, TAU, 56, Color(1, 1, 1, 0.55), 3.0)
+	_label(font, at + Vector2(-radius, 12 if subtitle == "" else 2), text, radius * 2.0, 38 if radius > 70 else 28)
+	if subtitle != "":
+		_label(font, at + Vector2(-radius, 34), subtitle, radius * 2.0, 18, Color(1, 1, 1, 0.9))
+
+
 func _draw() -> void:
 	var font := get_theme_default_font()
-	var faint := Color(1, 1, 1, 0.35)
-	draw_line(Vector2(size.x * 0.5, size.y - 60), Vector2(size.x * 0.5, size.y - 10), faint, 3)
+	var hint := Color(1, 1, 1, 0.8)
 	if _speed_id != -1:
 		var top := _origin - Vector2(0, SLIDE)
-		draw_line(_origin, top, Color(0, 0, 0, 0.35), 22)
-		draw_line(_origin, _origin.lerp(top, throttle), Color(1.0, 0.75, 0.15, 0.9), 22)
-		draw_circle(_origin.lerp(top, throttle), 34, Color(1, 1, 1, 0.6))
-		draw_string(font, top + Vector2(-80, -24), "%d%%" % int(throttle * 100), HORIZONTAL_ALIGNMENT_CENTER, 160, 30)
+		draw_line(_origin, top, Color(0, 0, 0, 0.45), 26)
+		draw_line(_origin, _origin.lerp(top, throttle), Color(1.0, 0.75, 0.15, 0.95), 26)
+		draw_circle(_origin.lerp(top, throttle), 38, Color(1, 1, 1, 0.8))
+		draw_arc(_origin.lerp(top, throttle), 38, 0.0, TAU, 40, Color(0.1, 0.05, 0.06), 5.0)
+		_label(font, top + Vector2(-80, -26), "%d%%" % int(throttle * 100), 160.0, 34)
 	else:
-		draw_string(font, Vector2(40, size.y - 30), "SLIDE UP = SPEED", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, faint)
-	draw_string(font, Vector2(size.x * 0.5 + 40, size.y - 30), "DRAG = TURN", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, faint)
-	var buttons := [[_view_center(), "VIEW", 62, Color(0.2, 0.6, 1.0)]]
+		# a visible zone for the speed finger, so it is clear where to press
+		var zone := Vector2(150, size.y - 170)
+		draw_circle(zone, 80, Color(0, 0, 0, 0.3))
+		draw_arc(zone, 80, 0.0, TAU, 48, Color(1.0, 0.75, 0.15, 0.9), 6.0)
+		draw_colored_polygon(PackedVector2Array([zone + Vector2(0, -44), zone + Vector2(-30, -6), zone + Vector2(30, -6)]), Color(1.0, 0.75, 0.15, 0.95))
+		draw_colored_polygon(PackedVector2Array([zone + Vector2(0, 44), zone + Vector2(-30, 6), zone + Vector2(30, 6)]), Color(1, 1, 1, 0.55))
+		_label(font, zone + Vector2(-110, 118), "SLIDE UP = SPEED", 220.0, 24, hint)
+	# turn zone on the right half
+	var turn := Vector2(size.x * 0.5 + 170, size.y - 170)
+	draw_circle(turn, 80, Color(0, 0, 0, 0.3))
+	draw_arc(turn, 80, 0.0, TAU, 48, Color(0.3, 0.75, 1.0, 0.9), 6.0)
+	draw_colored_polygon(PackedVector2Array([turn + Vector2(-48, 0), turn + Vector2(-12, -26), turn + Vector2(-12, 26)]), Color(0.3, 0.75, 1.0, 0.95))
+	draw_colored_polygon(PackedVector2Array([turn + Vector2(48, 0), turn + Vector2(12, -26), turn + Vector2(12, 26)]), Color(0.3, 0.75, 1.0, 0.95))
+	_label(font, turn + Vector2(-110, 118), "DRAG = TURN", 220.0, 24, hint)
+	_button(font, _view_center(), 62.0, "VIEW", Color(0.2, 0.6, 1.0))
 	if landed:
-		buttons.append([_jump_center(), "JUMP", 85, Color(0.3, 0.9, 0.4)])
+		_button(font, _jump_center(), 88.0, "JUMP", Color(0.25, 0.8, 0.35), "take off")
 	elif dash_ready:
-		buttons.append([_jump_center(), "DASH", 85, Color(1.0, 0.7, 0.1)])
+		_button(font, _jump_center(), 88.0, "DASH", Color(1.0, 0.65, 0.1), "speed burst")
 	else:
-		buttons.append([_jump_center(), "WAIT", 85, Color(0.55, 0.55, 0.55)])
-	for b in buttons:
-		draw_circle(b[0], b[2], Color(0, 0, 0, 0.5))
-		draw_arc(b[0], b[2], 0.0, TAU, 48, b[3], 7.0)
-		draw_string(font, b[0] + Vector2(-b[2], 11), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[2] * 2, 32, Color.WHITE)
+		_button(font, _jump_center(), 88.0, "WAIT", Color(0.5, 0.5, 0.52))

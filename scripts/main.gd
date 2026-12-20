@@ -261,6 +261,7 @@ func _build_ui() -> void:
 	eye.visible = false
 	layer.add_child(eye)
 	touch = TouchUI.new()
+	touch.theme = UIKit.make_theme()
 	touch.visible = false
 	layer.add_child(touch)
 	hud = Label.new()
@@ -997,6 +998,20 @@ func _take_shots() -> void:
 	loading.get_parent().queue_free()
 	loading = null
 	await _snap("0_menu")
+	menu.visible = false
+	touch.visible = true
+	touch.landed = true
+	await _snap("0_touch_walk")
+	touch.landed = false
+	touch.dash_ready = true
+	touch._speed_id = 0
+	touch._origin = Vector2(200, 560)
+	touch.throttle = 0.6
+	await _snap("0_touch_fly")
+	touch._speed_id = -1
+	touch.throttle = 0.0
+	touch.visible = false
+	menu.visible = true
 	_start_solo()
 	var fly = flies[1]
 	man.timer = 1000.0
