@@ -100,7 +100,7 @@ func _build_loading() -> void:
 	load_text.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	load_text.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	load_text.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	load_text.position.y = -118
+	load_text.position.y = -176
 	load_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	load_text.add_theme_font_size_override("font_size", 30)
 	loading.add_child(load_text)
@@ -424,6 +424,9 @@ func _build_showcase() -> void:
 	show_fly.position = pizza + Vector3(0, 0.15, 0.0)
 	add_child(show_fly)
 	show_fly.walking = true
+	for c in show_fly.get_children():
+		if c is Label3D:
+			c.visible = false     # no player arrow in the menu
 	menu_camera.fov = 38
 	menu_camera.near = 0.02
 
@@ -436,10 +439,10 @@ func _orbit_menu(delta: float) -> void:
 	show_fly.visible = true
 	var a := 0.75 + sin(_orbit * 0.3) * 0.4
 	var target := show_fly.global_position + Vector3(0, 0.03, 0)
-	menu_camera.global_position = target + Vector3(sin(a) * 0.95, 0.3 + sin(_orbit * 0.2) * 0.04, -cos(a) * 0.95)
+	menu_camera.global_position = target + Vector3(sin(a) * 1.7, 0.42 + sin(_orbit * 0.2) * 0.05, -cos(a) * 1.7)
 	menu_camera.look_at(target)
 	# aim a little to the left of the fly so it sits in the right half, away from the buttons
-	menu_camera.look_at(target - menu_camera.global_transform.basis.x * 0.3)
+	menu_camera.look_at(target - menu_camera.global_transform.basis.x * 0.55)
 
 
 func _load_save() -> void:

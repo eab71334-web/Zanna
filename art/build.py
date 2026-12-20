@@ -188,9 +188,7 @@ def splash_html(logo_png: pathlib.Path) -> str:
       radial-gradient(ellipse at 50% 45%, #1f4a52 0%, #0e2a30 55%, #071619 100%);position:relative">
   <svg style="position:absolute;inset:0" width="1280" height="720">{sunburst(1280, 720, 640, 330, 26, 0.035)}</svg>
   <img src="{logo_png.as_uri()}" style="position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:900px">
-  <style>@font-face{{font-family:'Lilita';src:url('{(FONTS/'LilitaOne-Regular.ttf').as_uri()}')}}</style><div style="position:absolute;bottom:70px;width:100%;text-align:center;font:400 24px Lilita, sans-serif;letter-spacing:6px;color:#f5d98a;opacity:.8">
-    LOADING
-  </div>
+
 </body></html>"""
 
 
