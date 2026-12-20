@@ -260,4 +260,4 @@ func _draw() -> void:
 
 	# --- one-time hint, a neat tag at the bottom centre ---
 	if fade > 0.0:
-		_caption(font, Vector2(vs.x * 0.5, vs.y - 44), "LEFT THUMB: FLY      RIGHT THUMB: LOOK", 22, fade)
+		_caption(font, Vector2(vs.x * 0.5, 112), "LEFT THUMB: FLY      RIGHT THUMB: LOOK", 22, fade)
